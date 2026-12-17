@@ -5,14 +5,14 @@ ROOT=Path(__file__).resolve().parents[1]
 
 def test_101_package_version():
     xml=ET.parse(ROOT/'Module/BannerlordFG/SubModule.xml').getroot()
-    assert xml.find('Version').get('value')=='v1.1.3'
-    assert 'BannerlordFG-v1.1.3.zip' in (ROOT/'BUILD_WINDOWS.cmd').read_text()
+    assert xml.find('Version').get('value')=='v1.1.4'
+    assert 'BannerlordFG-v1.1.4.zip' in (ROOT/'BUILD_WINDOWS.cmd').read_text()
 
 def test_101_pinned_optiscaler():
     code=(ROOT/'src/BannerlordFG.Setup/OptiInstaller.cs').read_text()
-    for expected in ('nightly-20261116',
-                     'OptiScaler_v10.0.0-pre1_20261116.7z',
-                     '6cd5704b47ff883666df7fec80ce55d113ecc1097a1db5caa3a1058bc007c2d0'):
+    for expected in ('nightly-20261217',
+                     'OptiScaler_v10.0.0-pre1_20261217_ce7aba6e.7z',
+                     '05fbbbf55aa8dc65725246da984630ff318c25083fb79634090add4b899975df'):
         assert expected in code
 
 def test_101_recovery_message():
@@ -30,6 +30,6 @@ def test_101_assembly_metadata():
     for project in ('BannerlordFG','BannerlordFG.Setup'):
         subdir=ROOT/'src'/project
         content=(subdir/'Properties/AssemblyInfo.cs').read_text()
-        for attr in ('AssemblyVersion("1.1.3.0")','AssemblyFileVersion("1.1.3.0")'):
+        for attr in ('AssemblyVersion("1.1.4.0")','AssemblyFileVersion("1.1.4.0")'):
             assert attr in content
         assert 'Properties\\AssemblyInfo.cs' in (subdir/(project+'.csproj')).read_text()

@@ -63,8 +63,11 @@ internal static class UninstallSafetyHarness
         internal Action<string> Log => Messages.Add;
     }
 
+    private const string Notice = "!! EXTRACT ALL FILES TO GAME FOLDER !!";
+
     private static Fixture Create(string root, string name, string proxy,
-        string foreignName = null)
+        string foreignName = null, string tag = "nightly-20261116",
+        string archiveHash = ReleaseHash, bool withNotice = false)
     {
         var f = new Fixture();
         string home = Path.Combine(root, name);
@@ -97,9 +100,18 @@ internal static class UninstallSafetyHarness
         var post = new Dictionary<string, string> {
             { proxy, Hash(f.Proxy) }, { "OptiScaler.ini", Hash(f.Ini) },
             { "OptiScaler\\managed.dll", Hash(f.Managed) } };
+        if (withNotice)
+        {
+            // nightly-20261117 test builds copied the empty upstream notice.
+            string notice = Path.Combine(f.Bin, Notice);
+            File.WriteAllText(notice, "");
+            installed = installed.Concat(new object[] { new Dictionary<string, string> {
+                { "relativePath", Notice }, { "sha256", Hash(notice) } } }).ToArray();
+            post[Notice] = Hash(notice);
+        }
         var manifest = new Dictionary<string, object> {
-            { "gameBin", f.Bin }, { "tag", "nightly-20261116" },
-            { "archiveSha256", ReleaseHash }, { "stage", "complete" },
+            { "gameBin", f.Bin }, { "tag", tag },
+            { "archiveSha256", archiveHash }, { "stage", "complete" },
             { "proxyFileName", proxy }, { "movedProxySha256", Hash(f.Proxy) },
             { "installedFiles", installed }, { "postinstallFiles", post } };
         File.WriteAllText(f.Manifest, new JavaScriptSerializer().Serialize(manifest));
@@ -176,9 +188,46 @@ internal static class UninstallSafetyHarness
             "Missing Log section is added without changing unrelated settings");
     }
 
+    private static void PinUpgradeTests(string root)
+    {
+        Check(!(bool)Call("IsRuntimePayloadFile", Notice) &&
+            !(bool)Call("IsRuntimePayloadFile", "Licenses\\FidelityFX_v1_LICENSE.md") &&
+            (bool)Call("IsRuntimePayloadFile", "OptiScaler\\libxell.dll") &&
+            (bool)Call("IsRuntimePayloadFile", "OptiScaler.dll"),
+            "Upstream extract notice and licences are not runtime payload");
+        var current = Create(root, "pin-20261217", "winmm.dll", null, "nightly-20261217",
+            "05fbbbf55aa8dc65725246da984630ff318c25083fb79634090add4b899975df");
+        Check(Complete(current), "Current nightly-20261217 manifest is recognized");
+        Uninstall(current);
+        Check(!File.Exists(current.Proxy) && !File.Exists(current.Manifest),
+            "Current nightly-20261217 install uninstalls");
+        var previous = Create(root, "pin-20261116", "winmm.dll", "dxgi.dll", "nightly-20261116",
+            "6cd5704b47ff883666df7fec80ce55d113ecc1097a1db5caa3a1058bc007c2d0");
+        Check(Complete(previous), "Previous nightly-20261116 manifest is recognized after upgrade");
+        Uninstall(previous);
+        Check(!File.Exists(previous.Proxy) && !File.Exists(previous.Manifest) && File.Exists(previous.Foreign),
+            "20261116 upgrade path uninstalls and keeps foreign ReShade dxgi.dll");
+        var forged = Create(root, "pin-unknown-hash", "winmm.dll", null, "nightly-20261217",
+            "6cd5704b47ff883666df7fec80ce55d113ecc1097a1db5caa3a1058bc007c2d0");
+        Check(!Complete(forged) && Fails(forged) && File.Exists(forged.Proxy),
+            "Tag paired with another release's hash is rejected");
+        var unknownRoot = Create(root, "unknown-root-file", "winmm.dll");
+        string foreignRoot = Path.Combine(unknownRoot.Bin, "README FIRST.txt");
+        File.WriteAllText(foreignRoot, "x");
+        var json = new JavaScriptSerializer();
+        var m = (Dictionary<string, object>)json.DeserializeObject(File.ReadAllText(unknownRoot.Manifest));
+        ((Dictionary<string, object>)m["postinstallFiles"])["README FIRST.txt"] = Hash(foreignRoot);
+        m["installedFiles"] = ((object[])m["installedFiles"]).Concat(new object[] {
+            new Dictionary<string, string> { { "relativePath", "README FIRST.txt" }, { "sha256", Hash(foreignRoot) } } }).ToArray();
+        File.WriteAllText(unknownRoot.Manifest, json.Serialize(m));
+        Check(Fails(unknownRoot) && File.Exists(foreignRoot) && File.Exists(unknownRoot.Proxy),
+            "Other unknown root files are still refused");
+    }
+
     private static void Run(string root)
     {
         LoggingInstallTests(root);
+        PinUpgradeTests(root);
         var winmm = Create(root, "winmm-reshade-d3d11", "winmm.dll", "d3d11.dll");
         Call("VerifiedRemovalPlan", winmm.Bin, winmm.Manifest);
         Check(Complete(winmm), "Complete fixture recognized before uninstall");

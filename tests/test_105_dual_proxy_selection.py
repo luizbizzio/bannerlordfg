@@ -11,9 +11,9 @@ U = (ROOT / 'Module/BannerlordFG/UNINSTALL_WINDOWS.ps1').read_text()
 def body(text, start, end):
     return text.split(start, 1)[1].split(end, 1)[0]
 
-def test_official_nightly_20261116_pinned_to_verified_sha256():
-    assert 'internal const string Tag = "nightly-20261116"' in I
-    assert 'OptiScaler_v10.0.0-pre1_20261116.7z' in I
+def test_official_nightly_20261217_pinned_to_verified_sha256():
+    assert 'internal const string Tag = "nightly-20261217"' in I
+    assert 'OptiScaler_v10.0.0-pre1_20261217_ce7aba6e.7z' in I
     assert '6cd5704b47ff883666df7fec80ce55d113ecc1097a1db5caa3a1058bc007c2d0' in I
     assert 'pkg.Sha256.Equals(PinnedSha256' in I
 
@@ -87,4 +87,4 @@ def test_no_native_binaries_bundled_and_version_metadata_retained():
                 'System.Text.Encoding.CodePages.dll', 'System.Threading.Tasks.Extensions.dll'}
     assert {file.name for file in folder.rglob('*.dll')} == expected
     assert not list(folder.rglob('*.exe'))
-    assert 'v1.1.3' in (folder / 'SubModule.xml').read_text()
+    assert 'v1.1.4' in (folder / 'SubModule.xml').read_text()

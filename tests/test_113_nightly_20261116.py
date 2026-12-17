@@ -15,11 +15,10 @@ README = (ROOT/"README.md").read_text()
 def constants():
     return dict(re.findall(r'(?:internal|private) const string (\w+) = "([^"]+)";', OPTI))
 
-def test_20261116_pin_is_explicit_and_sha_verified():
+def test_20261116_pin_remains_recognized_after_upgrade():
     c = constants()
-    assert c["Tag"] == "nightly-20261116"
-    assert c["AssetName"] == "OptiScaler_v10.0.0-pre1_20261116.7z"
-    assert c["PinnedSha256"] == "6cd5704b47ff883666df7fec80ce55d113ecc1097a1db5caa3a1058bc007c2d0"
+    assert c["V113Tag"] == "nightly-20261116"
+    assert c["V113PinnedSha256"] == "6cd5704b47ff883666df7fec80ce55d113ecc1097a1db5caa3a1058bc007c2d0"
     assert "pkg.Sha256.Equals(PinnedSha256" in OPTI
 
 def test_prior_installations_retained_without_reusing_new_digest():
@@ -51,4 +50,4 @@ def test_no_untested_automatic_reshade_integration():
     assert 'LoadReshade' not in OPTI
     assert 'ReShade64.dll' not in OPTI
     assert 'does not automatically enable it' in README
-    assert 'nightly-20261116' in README
+    assert 'nightly-20261217' in README

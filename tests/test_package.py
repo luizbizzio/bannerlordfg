@@ -14,7 +14,7 @@ class PackageChecks(unittest.TestCase):
     def test_submodule_declares_correct_dll_and_version(self):
         r = ET.parse(MODULE/'SubModule.xml').getroot()
         self.assertEqual(r.find('Id').attrib['value'], 'BannerlordFG')
-        self.assertEqual(r.find('Version').attrib['value'], 'v1.1.3')
+        self.assertEqual(r.find('Version').attrib['value'], 'v1.1.4')
         self.assertEqual(r.find('SubModules/SubModule/DLLName').attrib['value'], 'BannerlordFG.dll')
         self.assertEqual(r.find('MultiplayerModule').attrib['value'], 'false')
 
@@ -42,7 +42,7 @@ class PackageChecks(unittest.TestCase):
                     {f'BannerlordFG/bin/Win64_Shipping_Client/{name}' for name in runtime})
         local = {p.relative_to(ROOT/'Module').as_posix() for p in MODULE.rglob('*') if p.is_file()}
         self.assertEqual(local, expected)
-        with zipfile.ZipFile(ROOT/'BannerlordFG-v1.1.3.zip') as archive:
+        with zipfile.ZipFile(ROOT/'BannerlordFG-v1.1.4.zip') as archive:
             actual = {name for name in archive.namelist() if not name.endswith('/')}
             self.assertEqual(actual, expected)
         build = (ROOT/'BUILD_WINDOWS.cmd').read_text()
@@ -50,8 +50,8 @@ class PackageChecks(unittest.TestCase):
         self.assertNotIn('tar.exe -a -cf "%ARCHIVE%" -C "%ROOT%Module" BannerlordFG', build)
 
     def test_release_asset_is_pinned_7z_and_not_zip(self):
-        self.assertIn('OptiScaler_v10.0.0-pre1_20261116.7z',CODE)
-        self.assertIn('6cd5704b47ff883666df7fec80ce55d113ecc1097a1db5caa3a1058bc007c2d0',CODE)
+        self.assertIn('OptiScaler_v10.0.0-pre1_20261217_ce7aba6e.7z',CODE)
+        self.assertIn('05fbbbf55aa8dc65725246da984630ff318c25083fb79634090add4b899975df',CODE)
         self.assertIn('pkg.Sha256.Equals(PinnedSha256',CODE)
         self.assertIn('SafeSevenZipExtractor.Extract(archive, output)',CODE)
         self.assertNotIn('RunTar(',CODE)
@@ -78,7 +78,7 @@ class PackageChecks(unittest.TestCase):
     def test_build_script_has_correct_msbuild_discovery(self):
         script=(ROOT/'BUILD_WINDOWS.cmd').read_text()
         self.assertIn('-prerelease -products * -find',script)
-        self.assertIn('BannerlordFG-v1.1.3.zip',script)
+        self.assertIn('BannerlordFG-v1.1.4.zip',script)
         self.assertIn('BannerlordFG.Maintenance.dll', script)
         self.assertIn('BannerlordFG.Helper.cmd', script)
 

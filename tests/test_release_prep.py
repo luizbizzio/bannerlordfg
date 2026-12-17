@@ -31,7 +31,7 @@ def test_local_build_dependencies_are_known_and_not_game_binaries():
 def test_version_and_module_identity():
     xml = ElementTree.parse(ROOT / "Module/BannerlordFG/SubModule.xml")
     module = xml.getroot()
-    assert module.find("Version").attrib["value"] == "v1.1.3"
+    assert module.find("Version").attrib["value"] == "v1.1.4"
     assert module.find("Id").attrib["value"] == "BannerlordFG"
     assert module.find("SubModules/SubModule/DLLName").attrib["value"] == "BannerlordFG.dll"
 
@@ -55,4 +55,4 @@ def test_windows_build_script_uses_msbuild_and_generates_release_archive():
     assert "Microsoft Visual Studio" in build
     assert "MSBuild.exe" in build
     assert "src\\BannerlordFG\\BannerlordFG.csproj" in build
-    assert "BannerlordFG-v1.1.3.zip" in build
+    assert "BannerlordFG-v1.1.4.zip" in build

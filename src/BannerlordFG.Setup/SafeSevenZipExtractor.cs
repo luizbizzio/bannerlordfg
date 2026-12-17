@@ -44,6 +44,23 @@ namespace BannerlordFG.Setup
             return Path.Combine(parts);
         }
 
+        // A zero-byte 7z file has no packed stream and no coder folder.
+        // SharpCompress 0.50.5 reports such entries as encrypted even though
+        // they carry no data (seen with the upstream notice file shipped since
+        // OptiScaler nightly-20261117). No bytes are read for them; they are
+        // created empty. Any entry that has data must still be unencrypted.
+        private static bool IsEmptyFile(SharpCompress.Archives.IArchiveEntry entry)
+        {
+            return !entry.IsDirectory && entry.Size == 0 && entry.LinkTarget == null && entry.IsComplete;
+        }
+
+        private static void CreateEmptyFile(string root, string target)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(target));
+            CheckPath(root, target);
+            using (new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { }
+        }
+
         private static void CheckPath(string destinationRoot, string fullPath)
         {
             string prefix = destinationRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
@@ -84,7 +101,7 @@ namespace BannerlordFG.Setup
                 var paths = new List<string>(entries.Length);
                 foreach (var entry in entries)
                 {
-                    if (entry.LinkTarget != null || entry.IsEncrypted || !entry.IsComplete)
+                    if (entry.LinkTarget != null || (entry.IsEncrypted && !IsEmptyFile(entry)) || !entry.IsComplete)
                         throw new InvalidDataException("Official archive contains a link, encrypted, or incomplete entry.");
                     string relative = ValidateEntryName(entry.Key);
                     string fullPath = Path.GetFullPath(Path.Combine(root, relative));
@@ -138,6 +155,11 @@ namespace BannerlordFG.Setup
                             Directory.CreateDirectory(target);
                             continue;
                         }
+                        if (IsEmptyFile(entry))
+                        {
+                            CreateEmptyFile(root, target);
+                            continue;
+                        }
                         string folder = Path.GetDirectoryName(target);
                         Directory.CreateDirectory(folder);
                         CheckPath(root, target);
@@ -160,6 +182,14 @@ namespace BannerlordFG.Setup
                         }
                     }
                 }
+                // The sequential reader may skip empty-stream files entirely.
+                // Only validated zero-byte files can be materialized here.
+                for (int i = 0; i < entries.Length; ++i)
+                    if (!extracted.Contains(i) && IsEmptyFile(entries[i]))
+                    {
+                        CreateEmptyFile(root, paths[i]);
+                        extracted.Add(i);
+                    }
                 if (extracted.Count != entries.Length || actualTotal != expectedTotal)
                     throw new InvalidDataException("Sequential extraction did not match the validated archive.");
             }

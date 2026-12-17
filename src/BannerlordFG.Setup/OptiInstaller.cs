@@ -22,13 +22,16 @@ namespace BannerlordFG.Setup
     /// <summary>Pinned OptiScaler downloader. OptiScaler is not bundled; extraction uses SharpCompress.</summary>
     internal static class OptiInstaller
     {
-        internal const string Tag = "nightly-20261116";
-        internal const string AssetName = "OptiScaler_v10.0.0-pre1_20261116.7z";
-        // SHA-256 published by GitHub for the official 2026-11-16 release asset.
-        // Keep this pin immutable; do not silently use newer nightlies.
-        internal const string PinnedSha256 = "6cd5704b47ff883666df7fec80ce55d113ecc1097a1db5caa3a1058bc007c2d0";
+        internal const string Tag = "nightly-20261217";
+        internal const string AssetName = "OptiScaler_v10.0.0-pre1_20261217_ce7aba6e.7z";
+        // SHA-256 published by GitHub for the official 2026-12-17 release asset
+        // (upstream commit ce7aba6e). Keep this pin immutable; do not silently use newer nightlies.
+        internal const string PinnedSha256 = "05fbbbf55aa8dc65725246da984630ff318c25083fb79634090add4b899975df";
         // Historical release/digest pairs are accepted ONLY for hash-verified
         // recovery and uninstall. They are never downloaded by this version.
+        // The previous 20261116 pin must remain uninstallable after upgrade.
+        private const string V113Tag = "nightly-20261116";
+        private const string V113PinnedSha256 = "6cd5704b47ff883666df7fec80ce55d113ecc1097a1db5caa3a1058bc007c2d0";
         // v1.1.2's 20261112 installations must remain uninstallable after upgrade.
         private const string V112Tag = "nightly-20261112";
         private const string V112PinnedSha256 = "c32932ca340ffd605325101077b072209514ed0f110dc8b7ab92486eec1a5d93";
@@ -45,6 +48,8 @@ namespace BannerlordFG.Setup
         {
             return (string.Equals(tag, Tag, StringComparison.Ordinal) &&
                     string.Equals(digest, PinnedSha256, StringComparison.OrdinalIgnoreCase)) ||
+                   (string.Equals(tag, V113Tag, StringComparison.Ordinal) &&
+                    string.Equals(digest, V113PinnedSha256, StringComparison.OrdinalIgnoreCase)) ||
                    (string.Equals(tag, V112Tag, StringComparison.Ordinal) &&
                     string.Equals(digest, V112PinnedSha256, StringComparison.OrdinalIgnoreCase)) ||
                    (string.Equals(tag, PriorTag, StringComparison.Ordinal) &&
@@ -395,7 +400,7 @@ namespace BannerlordFG.Setup
                 if (progress != null) progress("connecting", -1, 0, 0);
                 using (var client = new WebClient())
                 {
-                    client.Headers[HttpRequestHeader.UserAgent] = "BannerlordFG-setup/1.1.3";
+                    client.Headers[HttpRequestHeader.UserAgent] = "BannerlordFG-setup/1.1.4";
                     client.Headers[HttpRequestHeader.Accept] = "application/vnd.github+json";
                     json = await WithDownloadDeadline(client.DownloadStringTaskAsync(Api), client,
                         TimeSpan.FromSeconds(35), "GitHub release metadata");
@@ -413,7 +418,7 @@ namespace BannerlordFG.Setup
                 if (progress != null) progress("downloading", 0, 0, 0);
                 using (var client = new WebClient())
                 {
-                    client.Headers[HttpRequestHeader.UserAgent] = "BannerlordFG-setup/1.1.3";
+                    client.Headers[HttpRequestHeader.UserAgent] = "BannerlordFG-setup/1.1.4";
                     int nextLogPercent = 25;
                     int lastReportedBucket = -1;
                     client.DownloadProgressChanged += (sender, args) => {
@@ -704,6 +709,7 @@ namespace BannerlordFG.Setup
             text = PatchIni(text, "FrameGen", "FGOutput", "XeFG");
             text = PatchIni(text, "FrameGen", "DebugView", "false");
             text = PatchIni(text, "XeFG", "InterpolationCount", "1");
+            // ForceReflex/LowLatency* stay at upstream "auto": XeFG already creates XeLL itself (verified in OptiScaler.log).
             text = PatchIni(text, "XeFG", "ForceBorderless", "true");
             text = PatchIni(text, "Menu", "OverlayMenu", "true");
             text = ConfigureLiveControlAssignments(text);
@@ -1333,6 +1339,10 @@ namespace BannerlordFG.Setup
             }
         }
 
+        // Empty instruction file shipped at the archive root since nightly-20261117.
+        // It is documentation for manual installs, never a runtime component.
+        internal const string UpstreamExtractNotice = "!! EXTRACT ALL FILES TO GAME FOLDER !!";
+
         // Official 7z files used only for manual distribution, licensing or docs
         // are not runtime components. Keep every other asset, including future
         // resource formats: guessing a DLL-only allowlist would break XeFG.
@@ -1342,7 +1352,8 @@ namespace BannerlordFG.Setup
             if (string.IsNullOrWhiteSpace(rel)) return false;
             if (rel.StartsWith("Licenses/", StringComparison.OrdinalIgnoreCase)) return false;
             string file = Path.GetFileName(rel);
-            return !file.Equals("setup_windows.bat", StringComparison.OrdinalIgnoreCase) &&
+            return !file.Equals(UpstreamExtractNotice, StringComparison.Ordinal) &&
+                   !file.Equals("setup_windows.bat", StringComparison.OrdinalIgnoreCase) &&
                    !file.Equals("setup_linux.sh", StringComparison.OrdinalIgnoreCase) &&
                    !file.Equals("README.md", StringComparison.OrdinalIgnoreCase) &&
                    !file.Equals("README.txt", StringComparison.OrdinalIgnoreCase);

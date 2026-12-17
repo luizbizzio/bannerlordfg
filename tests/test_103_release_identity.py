@@ -6,16 +6,16 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_release_identity_is_103_everywhere():
-    assert ET.parse(ROOT / "Module/BannerlordFG/SubModule.xml").getroot().find("Version").get("value") == "v1.1.3"
+    assert ET.parse(ROOT / "Module/BannerlordFG/SubModule.xml").getroot().find("Version").get("value") == "v1.1.4"
     for name in ("BannerlordFG", "BannerlordFG.Setup"):
         info = (ROOT / "src" / name / "Properties/AssemblyInfo.cs").read_text()
-        assert 'AssemblyVersion("1.1.3.0")' in info
-        assert 'AssemblyFileVersion("1.1.3.0")' in info
+        assert 'AssemblyVersion("1.1.4.0")' in info
+        assert 'AssemblyFileVersion("1.1.4.0")' in info
     cmd = (ROOT / "BUILD_WINDOWS.cmd").read_text()
-    assert 'BannerlordFG-v1.1.3.zip' in cmd
-    assert 'SUCCESS: BannerlordFG v1.1.3 compiled and installed.' in cmd
-    assert 'version-1.1.3-blue' in (ROOT / "README.md").read_text()
-    assert 'BannerlordFG-setup/1.1.3' in (ROOT / "src/BannerlordFG.Setup/OptiInstaller.cs").read_text()
+    assert 'BannerlordFG-v1.1.4.zip' in cmd
+    assert 'SUCCESS: BannerlordFG v1.1.4 compiled and installed.' in cmd
+    assert 'version-1.1.4-blue' in (ROOT / "README.md").read_text()
+    assert 'BannerlordFG-setup/1.1.4' in (ROOT / "src/BannerlordFG.Setup/OptiInstaller.cs").read_text()
 
 
 def test_windows_batch_remains_crlf():

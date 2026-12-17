@@ -30,5 +30,5 @@ def test_bundled_runtime_dependencies():
     for name in ('SharpCompress.dll', 'Microsoft.Bcl.AsyncInterfaces.dll',
                  'System.Text.Encoding.CodePages.dll'):
         assert name in script
-    assert 'BannerlordFG-v1.1.3.zip' in script
-    assert 'v1.1.3' == ET.parse(ROOT/'Module/BannerlordFG/SubModule.xml').getroot().find('Version').get('value')
+    assert 'BannerlordFG-v1.1.4.zip' in script
+    assert 'v1.1.4' == ET.parse(ROOT/'Module/BannerlordFG/SubModule.xml').getroot().find('Version').get('value')

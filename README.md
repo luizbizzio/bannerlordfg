@@ -6,7 +6,7 @@
 
 **2x Frame Generation for Mount & Blade II: Bannerlord, directly in the Performance menu.**
 
-[![Version](https://img.shields.io/badge/version-1.1.3-blue)](https://github.com/luizbizzio/BannerlordFG/releases)
+[![Version](https://img.shields.io/badge/version-1.1.4-blue)](https://github.com/luizbizzio/BannerlordFG/releases)
 ![Windows](https://img.shields.io/badge/platform-Windows-0078D4)
 ![DirectX 11](https://img.shields.io/badge/API-DirectX%2011-555555)
 [![License: GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-green)](LICENSE)
@@ -28,7 +28,7 @@ It uses the game's native options menu. No separate application is needed to man
 5. Follow the on-screen instructions. After the files are downloaded and verified, the game closes so the installer can finish. **Wait for installation to complete, then start Bannerlord manually.**
 6. Return to the same menu and set **Frame Generation > On**.
 
-The first installation needs an internet connection and may require administrator permission. BannerlordFG downloads and verifies the official **OptiScaler `nightly-20261116`** separately. **OptiScaler binaries are not included in the BannerlordFG download.**
+The first installation needs an internet connection and may require administrator permission. BannerlordFG downloads and verifies the official **OptiScaler `nightly-20261217`** separately. **OptiScaler binaries are not included in the BannerlordFG download.**
 
 ## In-game controls
 

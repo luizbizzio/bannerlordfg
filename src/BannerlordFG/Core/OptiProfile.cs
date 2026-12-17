@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 namespace BannerlordFG.Core
 {
     /// <summary>
-    /// The nightly-20261116 INI contract. Backend selection is NEXT-LAUNCH;
+    /// The nightly-20261217 INI contract (unchanged for these keys since 20261116). Backend selection is NEXT-LAUNCH;
     /// OptiScaler's documented FG and FPS overlay hotkeys are runtime controls.
     /// </summary>
     public static class OptiProfile

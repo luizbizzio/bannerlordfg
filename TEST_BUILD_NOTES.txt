@@ -1,4 +1,4 @@
-BannerlordFG v1.1.3 candidate: GPU / launcher / maintenance safety update
+BannerlordFG v1.1.4: OptiScaler nightly-20261217 + XeLL left on auto (XeFG enables it itself; built on v1.1.3)
 ======================================================================
 
 SOURCE BASE

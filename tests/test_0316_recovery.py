@@ -57,5 +57,5 @@ def test_manifest_removal_requires_all_owned_files_gone():
     assert 'Original manifest and recovery snapshot retained:' in INSTALL
 
 def test_archive_version_bumped():
-    assert 'v1.1.3' in (ROOT/'Module/BannerlordFG/SubModule.xml').read_text()
-    assert 'v1.1.3' in (ROOT/'BUILD_WINDOWS.cmd').read_text()
+    assert 'v1.1.4' in (ROOT/'Module/BannerlordFG/SubModule.xml').read_text()
+    assert 'v1.1.4' in (ROOT/'BUILD_WINDOWS.cmd').read_text()

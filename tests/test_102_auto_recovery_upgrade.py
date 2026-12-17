@@ -16,8 +16,10 @@ def section(start, end):
 
 def test_known_archive_pairs_are_pinned_to_actual_published_builds():
     constants = dict(re.findall(r'(?:internal|private) const string (\w+) = "([^"]+)";', SETUP))
-    assert constants['Tag'] == 'nightly-20261116'
-    assert constants['PinnedSha256'] == '6cd5704b47ff883666df7fec80ce55d113ecc1097a1db5caa3a1058bc007c2d0'
+    assert constants['Tag'] == 'nightly-20261217'
+    assert constants['PinnedSha256'] == '05fbbbf55aa8dc65725246da984630ff318c25083fb79634090add4b899975df'
+    assert constants['V113Tag'] == 'nightly-20261116'
+    assert constants['V113PinnedSha256'] == '6cd5704b47ff883666df7fec80ce55d113ecc1097a1db5caa3a1058bc007c2d0'
     assert constants['V112Tag'] == 'nightly-20261112'
     assert constants['V112PinnedSha256'] == 'c32932ca340ffd605325101077b072209514ed0f110dc8b7ab92486eec1a5d93'
     assert constants['PriorTag'] == 'nightly-20261109'
