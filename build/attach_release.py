@@ -67,7 +67,7 @@ class GitHub:
         subprocess.run([
             "gh", "release", "create", self.tag, "--repo", self.repo,
             "--verify-tag", "--draft", "--generate-notes",
-            "--title", f"BannerlordFG v{version}",
+            "--title", f"v{version}",
         ], check=True)
 
     def download(self, names, directory):
