@@ -1,4 +1,4 @@
-"""Contracts for the OptiScaler nightly-20261217 pin (upstream commit ce7aba6e).
+"""Contracts for the OptiScaler nightly-20261219 pin (upstream commit b5b4ec1c).
 
 Static checks only. Real install/uninstall and in-game behaviour are verified
 separately on Windows (see benchmark/REPORT.md).
@@ -20,11 +20,11 @@ def block(start, end):
     return OPTI.split(start, 1)[1].split(end, 1)[0]
 
 
-def test_20261217_pin_is_explicit_and_sha_verified():
+def test_20261219_pin_is_explicit_and_sha_verified():
     c = constants()
-    assert c["Tag"] == "nightly-20261217"
-    assert c["AssetName"] == "OptiScaler_v10.0.0-pre1_20261217_ce7aba6e.7z"
-    assert c["PinnedSha256"] == "05fbbbf55aa8dc65725246da984630ff318c25083fb79634090add4b899975df"
+    assert c["Tag"] == "nightly-20261219"
+    assert c["AssetName"] == "OptiScaler_v10.0.0-pre1_20261219_b5b4ec1c.7z"
+    assert c["PinnedSha256"] == "5de9662ed36ba40817214f67ac1383e1ed10b7b977516d24d2235786922b5718"
     assert "pkg.Sha256.Equals(PinnedSha256" in OPTI
     assert 'Str(release, "tag_name") != Tag' in OPTI
     assert "url.StartsWith(AssetUrlPrefix, StringComparison.Ordinal)" in OPTI

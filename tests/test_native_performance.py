@@ -58,7 +58,6 @@ class NativePerformanceChecks(unittest.TestCase):
         self.assertIn('Harmony native Performance installed', N)
     def test_native_fps_not_modified(self):
         self.assertNotIn('Base FPS Limit',N)
-        self.assertNotIn('CreateChoice(vm, new FgMultiplierData', N)
         self.assertNotIn('SetConfig(Limit',N)
 
     def test_static_heading_and_explicit_export_action(self):
@@ -71,6 +70,5 @@ class NativePerformanceChecks(unittest.TestCase):
         self.assertIn('DiagnosticsExportService.ExportAndRevealAsync', S)
         self.assertIn('DiagnosticsExportWorkflow', S)
         self.assertIn('PollDiagnosticsExport();', S)
-        self.assertNotIn('IdMultiplier', N)
 
 if __name__ == '__main__': unittest.main(verbosity=2)

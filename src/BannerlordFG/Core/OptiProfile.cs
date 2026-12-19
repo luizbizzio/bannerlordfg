@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using System;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -7,7 +8,7 @@ using System.Text.RegularExpressions;
 namespace BannerlordFG.Core
 {
     /// <summary>
-    /// The nightly-20261217 INI contract (unchanged for these keys since 20261116). Backend selection is NEXT-LAUNCH;
+    /// Backend selection is NEXT-LAUNCH;
     /// OptiScaler's documented FG and FPS overlay hotkeys are runtime controls.
     /// </summary>
     public static class OptiProfile
@@ -25,24 +26,21 @@ namespace BannerlordFG.Core
             // Default DX11 image backend follows the tested Bannerlord FSR 3.1 path.
             // The game still exposes the DLSS-branded input as its quality selector.
             t = Put(t, "Upscalers", "Dx11Upscaler", "fsr31");
-            // Disable the extra CAS/RCAS pass without imposing a sharpness override.
-            // These fields are optional because upstream OptiScaler may rename them.
-            t = OptionalPut(t, "CAS", "Enabled", "false");
-            // Retire sharpness overrides left by v0.3.15/v0.3.16.
-            t = OptionalPut(t, "Sharpness", "OverrideSharpness", "false");
+            t = PutSharpening(t, setting.SharpeningMode, setting.SharpnessStrength);
             t = Put(t, "FrameGen", "Enabled", setting.Enabled ? "true" : "false");
             t = Put(t, "FrameGen", "FGInput", "Upscaler");
             t = Put(t, "FrameGen", "FGOutput", "XeFG");
             t = Put(t, "FrameGen", "DebugView", "false");
-            t = Put(t, "XeFG", "InterpolationCount", (setting.Multiplier - 1).ToString());
             t = Put(t, "XeFG", "ForceBorderless", "true");
-            // All user-facing shortcuts are disabled. F23/F24 are reserved as
-            // *internal* live control channels for FG and the FPS overlay.
-            // They cannot be -1 while runtime toggling depends on them.
+            // F23/F24 are reserved for live FG and FPS overlay controls.
             t = Put(t, "Menu", "OverlayMenu", "true");
             t = Put(t, "Menu", "ShowFps", setting.ShowFpsOverlay ? "true" : "false");
             t = Put(t, "Menu", "FpsOverlayType", "0"); // Just FPS, post-FG unless DebugView is active.
+            if (string.Equals(Get(t, "Menu", "FpsOverlayUpdateInterval"), "auto", StringComparison.OrdinalIgnoreCase))
+                t = Put(t, "Menu", "FpsOverlayUpdateInterval", "25");
             t = Put(t, "Menu", "DisableSplash", "true");
+            // No GitHub version check at startup: the build is pinned and updated with the mod.
+            t = OptionalPut(t, "Hotfix", "CheckForUpdate", "false");
             t = Put(t, "UpscaleRatio", "UpscaleRatioOverrideEnabled", "false");
             t = Put(t, "QualityOverrides", "QualityRatioOverrideEnabled", "false");
             // No OptiLimiter: Base FPS is owned by the game engine. Avoid 2 limiters.
@@ -51,7 +49,7 @@ namespace BannerlordFG.Core
             return ConfigureLiveShortcutsInText(t);
         }
 
-        // Retain no user-facing keys; only F23 and F24 are reserved internally.
+        // Retain no user-facing keys (the OptiScaler overlay stays closed); only F23 and F24 are reserved internally.
         public static string ConfigureLiveShortcutsInText(string text)
         {
             if (string.IsNullOrWhiteSpace(text)) throw new InvalidDataException("Missing OptiScaler.ini.");
@@ -134,6 +132,69 @@ namespace BannerlordFG.Core
                 "Menu", "ShowFps"), "true", StringComparison.OrdinalIgnoreCase); }
             catch { return false; }
         }
+        // OptiScaler's [Sharpness] Shader codes for the menu's Sharpening modes 1..3.
+        internal static readonly string[] SharpeningShaders = { null, "da", "das", "baba" };
+
+        // The sharpness is always overridden, so the game's own value can't turn sharpening on: Off is 0, which also
+        // stops the upscaler's built-in sharpening. These fields are optional because upstream may rename them.
+        internal static string PutSharpening(string text, int mode, int strength)
+        {
+            bool on = mode >= 1 && mode < SharpeningShaders.Length;
+            float value = on ? Math.Max(0, Math.Min(100, strength)) / 100f : 0f;
+            text = OptionalPut(text, "CAS", "Enabled", on ? "true" : "false");
+            text = OptionalPut(text, "Sharpness", "OverrideSharpness", "true");
+            text = OptionalPut(text, "Sharpness", "Sharpness", value.ToString("0.00", CultureInfo.InvariantCulture));
+            if (on) text = OptionalPut(text, "Sharpness", "Shader", SharpeningShaders[mode]);
+            return text;
+        }
+
+        internal static void WriteSharpening(string iniPath, int mode, int strength)
+        {
+            string original = File.ReadAllText(iniPath);
+            WriteUpdatedIni(iniPath, original, PutSharpening(original, mode, strength));
+        }
+
+        // Menu mode from the INI OptiScaler loaded: 0 Off, 1..3 a shader the menu offers, null when another
+        // shader (RCAS, OptiSharpen) was picked in the overlay. strength is set only for an active mode.
+        internal static int? ReadSharpeningAtLaunch(string iniPath, out int? strength)
+        {
+            strength = null;
+            try
+            {
+                string ini = File.ReadAllText(iniPath);
+                if (!string.Equals(Get(ini, "CAS", "Enabled"), "true", StringComparison.OrdinalIgnoreCase)) return 0;
+                string shader = (Get(ini, "Sharpness", "Shader") ?? "").Trim().ToLowerInvariant();
+                if (shader == "lcda") shader = "das";
+                int mode = Array.IndexOf(SharpeningShaders, shader);
+                if (mode < 1) return null;
+                if (float.TryParse(Get(ini, "Sharpness", "Sharpness"), NumberStyles.Float, CultureInfo.InvariantCulture,
+                    out float value) && value >= 0f)
+                    strength = (int)Math.Round(Math.Min(1f, value) * 100f);
+                return mode;
+            }
+            catch (IOException) { return null; }
+            catch (UnauthorizedAccessException) { return null; }
+        }
+
+        internal static int ReadXeFgMultiplier(string iniPath)
+        {
+            try
+            {
+                string count = Get(File.ReadAllText(iniPath), "XeFG", "InterpolationCount");
+                return int.TryParse(count, out int value) && value >= 1 && value <= 5 ? value + 1 : 2;
+            }
+            catch (IOException) { return 2; }
+            catch (UnauthorizedAccessException) { return 2; }
+        }
+
+        internal static void WriteXeFgMultiplier(string iniPath, int multiplier)
+        {
+            string original = File.ReadAllText(iniPath);
+            if (!string.Equals(Get(original, "FrameGen", "FGOutput"), "XeFG", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("OptiScaler's output must be XeFG.");
+            string updated = Put(original, "XeFG", "InterpolationCount", (multiplier - 1).ToString());
+            WriteUpdatedIni(iniPath, original, updated);
+        }
         private static string Get(string text, string section, string key)
         {
             var sx = new Regex(@"(?mi)^\[" + Regex.Escape(section) + @"\][ \t]*\r?\n(?<body>[\s\S]*?)(?=^\[|\z)");
@@ -166,11 +227,18 @@ namespace BannerlordFG.Core
             if (!File.Exists(iniPath)) throw new FileNotFoundException("OptiScaler is not installed", iniPath);
             string original = File.ReadAllText(iniPath);
             string updated = PatchText(original, setting);
+            WriteUpdatedIni(iniPath, original, updated);
+        }
+
+        private static void WriteUpdatedIni(string iniPath, string original, string updated)
+        {
             if (string.Equals(original, updated, StringComparison.Ordinal)) return;
-            string tmp = iniPath + ".bfg.tmp";
+            string tmp = iniPath + ".bfg-" + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
                 File.WriteAllText(tmp, updated, new UTF8Encoding(false));
+                if (!string.Equals(File.ReadAllText(iniPath), original, StringComparison.Ordinal))
+                    throw new IOException("OptiScaler.ini changed while saving. Try again.");
                 File.Replace(tmp, iniPath, iniPath + ".bfg-last.bak");
             }
             finally { if (File.Exists(tmp)) File.Delete(tmp); }

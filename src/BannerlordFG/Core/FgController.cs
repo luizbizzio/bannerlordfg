@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using System;
+using System.Diagnostics;
 using System.IO;
 using TaleWorlds.Engine.Options;
 
@@ -16,6 +17,8 @@ namespace BannerlordFG.Core
         public FgSettings Settings { get; private set; }
         private readonly GameGraphicsBridge _graphics = new GameGraphicsBridge();
         private readonly string _gameBin;
+        private readonly XeFgCapabilities _xeFgCapabilities;
+        private readonly OptiLiveControl _liveControl;
         private bool _safeGraphicsApplied;
         private readonly bool _liveBackendReadyAtLaunch;
         private bool _liveAssumedEnabled;
@@ -25,6 +28,10 @@ namespace BannerlordFG.Core
         public FgController(string gameBin)
         {
             _gameBin = gameBin ?? throw new ArgumentNullException(nameof(gameBin));
+            using (var process = Process.GetCurrentProcess())
+                _xeFgCapabilities = new XeFgCapabilities(Path.Combine(_gameBin, "OptiScaler.log"), process.StartTime);
+            _liveControl = new OptiLiveControl(_gameBin);
+            Diagnostics.DiagnosticsRuntimeContext.SetLiveControlsProbe(_liveControl.Describe);
             Settings = FgSettingsStore.Load();
             string iniPath = Path.Combine(_gameBin, "OptiScaler.ini");
             _liveBackendReadyAtLaunch = OptiProfile.ConfiguredAtLaunch(iniPath);
@@ -38,6 +45,16 @@ namespace BannerlordFG.Core
             {
                 Settings.Enabled = activeAtLaunch.Value;
                 Settings.PendingRestart = false;
+                FgSettingsStore.Save(Settings);
+            }
+            // Sharpening follows the INI as well, so a fresh OptiScaler install shows Off.
+            int? sharpening = OptiProfile.ReadSharpeningAtLaunch(iniPath, out int? strength);
+            if (sharpening.HasValue && (sharpening.Value != Settings.SharpeningMode ||
+                (strength.HasValue && strength.Value != Settings.SharpnessStrength)))
+            {
+                Settings.SharpeningMode = sharpening.Value;
+                if (strength.HasValue) Settings.SharpnessStrength = strength.Value;
+                Settings.Validate(true);
                 FgSettingsStore.Save(Settings);
             }
             // The custom Base FPS control has been removed. Restore a cap
@@ -111,6 +128,30 @@ namespace BannerlordFG.Core
             }
             catch (Exception ex) { message = "Cannot save FPS overlay setting: " + ex.Message; return false; }
         }
+        // mode: 0 Off, 1 Depth Aware (RCAS), 2 Depth Aware (DAS), 3 Neural (BaBa); strength 0..100.
+        internal bool TrySetSharpening(int mode, int strength, out string message)
+        {
+            if (!CanInstallProfile) { message = "Install OptiScaler first."; return false; }
+            var next = CloneSettings(Settings);
+            next.SharpeningMode = mode;
+            next.SharpnessStrength = strength;
+            next.Validate(true);
+            try
+            {
+                OptiProfile.WriteSharpening(Path.Combine(_gameBin, "OptiScaler.ini"), next.SharpeningMode,
+                    next.SharpnessStrength);
+                Settings.SharpeningMode = next.SharpeningMode;
+                Settings.SharpnessStrength = next.SharpnessStrength;
+                FgSettingsStore.Save(Settings);
+                // The menu modes 1..3 are OptiScaler's SharpenShader values (DepthAware, DepthAwareDAS, BabaNeural).
+                bool live = _liveControl.TryRequestSharpening(next.SharpeningMode == 0 ? -1 : next.SharpeningMode,
+                    next.SharpnessStrength / 100f);
+                message = live ? "Sharpening updated." : "Sharpening saved for the next launch.";
+                return true;
+            }
+            catch (Exception ex) { message = "Cannot save the sharpening setting: " + ex.Message; return false; }
+        }
+
         public bool NativeDlssManaged => _liveBackendReadyAtLaunch ? _liveAssumedEnabled : Settings.Enabled;
         public bool NativeLimiterManaged => false; // do not lock the vanilla limiter
         public bool AllowDlssOff => !NativeDlssManaged;
@@ -173,7 +214,8 @@ namespace BannerlordFG.Core
         {
             message = null;
             if (_liveBackendReadyAtLaunch || Settings.Enabled ||
-                (!Settings.SavedGameDlss.HasValue && !Settings.SavedGameFps.HasValue)) return false;
+                (!Settings.SavedGameDlss.HasValue && !Settings.SavedGameFps.HasValue &&
+                 !Settings.SavedResolutionScale.HasValue && !Settings.SavedDynamicResolution.HasValue)) return false;
             try
             {
                 _graphics.RestoreOriginal(Settings);
@@ -219,18 +261,57 @@ namespace BannerlordFG.Core
         // The separate Base FPS limiter was removed in v0.3.11 and stays removed.
         // The player's native Video > Frame Limiter remains authoritative.
 
-        public bool TrySetMultiplier(int value, bool certifiedOnThisGpu, out string message)
+        // The BannerlordFG OptiScaler build reports XeFG's limit directly; the log is the fallback.
+        internal int MaximumMultiplier
         {
-            if (value != 2)
-            { message = "Only fixed 2x is supported."; return false; }
-            message = "Multiplier is fixed at 2x; no configuration change or restart is necessary.";
-            return true;
+            get
+            {
+                int live = _liveControl.MaximumMultiplier;
+                return live >= 2 ? Math.Min(live, 6) : _xeFgCapabilities.ReadMaximum();
+            }
+        }
+
+        // Live value first, so a change made in the OptiScaler overlay shows here as well.
+        internal int ConfiguredMultiplier
+        {
+            get
+            {
+                int live = _liveControl.ConfiguredMultiplier;
+                return live >= 2 ? live : OptiProfile.ReadXeFgMultiplier(Path.Combine(_gameBin, "OptiScaler.ini"));
+            }
+        }
+
+        internal bool TrySetMultiplier(int value, out string message)
+        {
+            if (value < 2 || value > MaximumMultiplier)
+            {
+                message = "This multiplier is unavailable for the current XeFG session.";
+                return false;
+            }
+            try
+            {
+                bool live = _liveControl.TryRequestMultiplier(value);
+                try { OptiProfile.WriteXeFgMultiplier(Path.Combine(_gameBin, "OptiScaler.ini"), value); }
+                catch (Exception ex) when (live)
+                {
+                    message = "XeFG multiplier set to " + value + "x now, but it was not saved: " + ex.Message;
+                    return true;
+                }
+                message = live ? "XeFG multiplier set to " + value + "x." :
+                    "XeFG multiplier saved for the next launch.";
+                return true;
+            }
+            catch (Exception ex) { message = "Cannot save the XeFG multiplier: " + ex.Message; return false; }
         }
 
         public void MaintainVanillaSettings()
         {
             if (!_safeGraphicsApplied || !NativeDlssManaged) return;
+            float? scale = Settings.SavedResolutionScale, dynamic = Settings.SavedDynamicResolution;
             _graphics.Enforce(Settings);
+            // Keep the player's saved resolution values even if the game closes before the next save.
+            if (scale != Settings.SavedResolutionScale || dynamic != Settings.SavedDynamicResolution)
+                FgSettingsStore.Save(Settings);
         }
 
         public bool TryApplySavedAtStartup(out string message)
@@ -257,8 +338,10 @@ namespace BannerlordFG.Core
             Enabled = s.Enabled, Multiplier = s.Multiplier, BaseFps = s.BaseFps,
             ExplicitBaseLimit = s.ExplicitBaseLimit,
             SavedGameDlss = s.SavedGameDlss, SavedGameFps = s.SavedGameFps,
+            SavedResolutionScale = s.SavedResolutionScale, SavedDynamicResolution = s.SavedDynamicResolution,
             LastCompatibleDlss = s.LastCompatibleDlss, PendingRestart = s.PendingRestart,
-            ShowFpsOverlay = s.ShowFpsOverlay
+            ShowFpsOverlay = s.ShowFpsOverlay,
+            SharpeningMode = s.SharpeningMode, SharpnessStrength = s.SharpnessStrength
         };
     }
 }

@@ -140,6 +140,11 @@ namespace BannerlordFG.Diagnostics
                     Write("INFO", "FPS", "OptiScaler counter configured=" +
                         (graphics.FpsConfigured.HasValue ? (graphics.FpsConfigured.Value ? "on" : "off") : "unknown") +
                         "; runtime state=unknown.");
+                    Write("INFO", "OptiScaler", "Build=" + graphics.OptiVariant +
+                        "; XeFG multiplier configured=" + graphics.XeFgMultiplier +
+                        "; sharpening=" + graphics.Sharpening +
+                        "; ASI plugins=" + (graphics.AsiPlugins.HasValue ? (graphics.AsiPlugins.Value ? "on" : "off") : "unknown") +
+                        "; MFG Unlocker=" + (graphics.MfgUnlocker.HasValue ? (graphics.MfgUnlocker.Value ? "installed" : "absent") : "unknown") + ".");
                     foreach (string conflict in graphics.Conflicts.Distinct())
                         Write("WARN", "DLL", "Possible conflict: " + conflict + ".");
                 });

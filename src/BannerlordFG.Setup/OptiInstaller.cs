@@ -19,16 +19,26 @@ using System.Web.Script.Serialization;
 
 namespace BannerlordFG.Setup
 {
-    /// <summary>Pinned OptiScaler downloader. OptiScaler is not bundled; extraction uses SharpCompress.</summary>
+    /// <summary>Pinned OptiScaler downloader; extraction uses SharpCompress. Only OptiScaler.dll is replaced, by the
+    /// mod's patched build of the same commit (OptiScalerLive).</summary>
     internal static class OptiInstaller
     {
-        internal const string Tag = "nightly-20261217";
-        internal const string AssetName = "OptiScaler_v10.0.0-pre1_20261217_ce7aba6e.7z";
-        // SHA-256 published by GitHub for the official 2026-12-17 release asset
-        // (upstream commit ce7aba6e). Keep this pin immutable; do not silently use newer nightlies.
-        internal const string PinnedSha256 = "05fbbbf55aa8dc65725246da984630ff318c25083fb79634090add4b899975df";
+        internal const string Tag = "nightly-20261219";
+        internal const string AssetName = "OptiScaler_v10.0.0-pre1_20261219_b5b4ec1c.7z";
+        // SHA-256 published by GitHub for the official release asset.
+        internal const string PinnedSha256 = "5de9662ed36ba40817214f67ac1383e1ed10b7b977516d24d2235786922b5718";
+        private const string MfgUnlockerUrl = "https://github.com/dashdogy/MFG-Unlocker/releases/download/v1.7.3/MFGUnlocker-v1.7.3.zip";
+        private const string MfgUnlockerArchiveSha256 = "004a22747fd00aa0ea906b5d9a6f2f7ef35578631b7f3849da73cba811cd1222";
+        private const string MfgUnlockerSha256 = "ae31d1d40ad47c017e7a61c94b40ee828475ebc544bf4a84711c70b7fa46db7c";
+        private const string MfgUnlockerPath = @"OptiScaler\plugins\MFGUnlocker.asi";
+        // OptiScaler built by CI from the pinned nightly's commit plus patches/optiscaler (live XeFG multiplier).
+        // Shipped in the mod package and installed in place of the official OptiScaler.dll.
+        internal const string PatchedOptiScalerCommit = "b5b4ec1cd2caf8c1549c94aae222e226a1cbfe4a";
+        internal const string PatchedOptiScalerRelative = @"OptiScalerLive\OptiScaler.dll";
         // Historical release/digest pairs are accepted ONLY for hash-verified
         // recovery and uninstall. They are never downloaded by this version.
+        private const string V114Tag = "nightly-20261217";
+        private const string V114PinnedSha256 = "05fbbbf55aa8dc65725246da984630ff318c25083fb79634090add4b899975df";
         // The previous 20261116 pin must remain uninstallable after upgrade.
         private const string V113Tag = "nightly-20261116";
         private const string V113PinnedSha256 = "6cd5704b47ff883666df7fec80ce55d113ecc1097a1db5caa3a1058bc007c2d0";
@@ -48,6 +58,8 @@ namespace BannerlordFG.Setup
         {
             return (string.Equals(tag, Tag, StringComparison.Ordinal) &&
                     string.Equals(digest, PinnedSha256, StringComparison.OrdinalIgnoreCase)) ||
+                   (string.Equals(tag, V114Tag, StringComparison.Ordinal) &&
+                    string.Equals(digest, V114PinnedSha256, StringComparison.OrdinalIgnoreCase)) ||
                    (string.Equals(tag, V113Tag, StringComparison.Ordinal) &&
                     string.Equals(digest, V113PinnedSha256, StringComparison.OrdinalIgnoreCase)) ||
                    (string.Equals(tag, V112Tag, StringComparison.Ordinal) &&
@@ -351,6 +363,7 @@ namespace BannerlordFG.Setup
             // The closed-game phase only copies files and commits the manifest.
             internal string ExtractedRoot;
             internal Dictionary<string, string> ExtractedHashes;
+            internal bool IncludesMfgUnlocker => ExtractedHashes.ContainsKey(MfgUnlockerPath);
             internal void Verify()
             {
                 if (string.IsNullOrEmpty(Archive) || !File.Exists(Archive) ||
@@ -385,6 +398,77 @@ namespace BannerlordFG.Setup
             }
         }
 
+        internal static string PatchedOptiScalerSourcePath() => Path.Combine(
+            Path.GetDirectoryName(typeof(OptiInstaller).Assembly.Location), PatchedOptiScalerRelative);
+
+        // The official archive supplies every other file. Only OptiScaler.dll is swapped, for the mod's own
+        // build of the same commit, and only when its bytes match the SHA-256 compiled into this assembly.
+        private static void UsePatchedOptiScaler(PreparedPackage package, Action<string> log)
+        {
+            string source = PatchedOptiScalerSourcePath();
+            if (!File.Exists(source))
+                throw new FileNotFoundException("The BannerlordFG OptiScaler build is missing. Reinstall the complete mod package.", source);
+            if (!HashFile(source).Equals(PatchedOptiScaler.Sha256, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("The BannerlordFG OptiScaler build does not match this mod version. Reinstall the complete mod package.");
+            if (!package.ExtractedHashes.ContainsKey("OptiScaler.dll"))
+                throw new InvalidDataException("Official package has no OptiScaler.dll to replace.");
+            string target = Path.Combine(package.ExtractedRoot, "OptiScaler.dll");
+            File.Copy(source, target, true);
+            if (!HashFile(target).Equals(PatchedOptiScaler.Sha256, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Copied OptiScaler build changed during preparation.");
+            package.ExtractedHashes["OptiScaler.dll"] = PatchedOptiScaler.Sha256;
+            log("Using the BannerlordFG OptiScaler build of " + Tag + " (" + PatchedOptiScalerCommit.Substring(0, 8) +
+                " + live multiplier and sharpening patch).");
+        }
+
+        private static async Task PrepareMfgUnlockerAsync(PreparedPackage package, Action<string> log)
+        {
+            string archive = Path.Combine(package.Folder, "MFGUnlocker-v1.7.3.zip");
+            log("Downloading pinned MFG Unlocker v1.7.3.");
+            using (var client = new WebClient())
+                await WithDownloadDeadline(client.DownloadFileTaskAsync(new Uri(MfgUnlockerUrl), archive),
+                    client, TimeSpan.FromMinutes(2), "MFG Unlocker download");
+            if (!HashFile(archive).Equals(MfgUnlockerArchiveSha256, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("MFG Unlocker ZIP checksum does not match the pinned release.");
+
+            string path = Path.Combine(package.ExtractedRoot, MfgUnlockerPath);
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            using (var zip = ZipFile.OpenRead(archive))
+            {
+                var dll = zip.GetEntry("MFGUnlocker.dll");
+                if (dll == null) throw new InvalidDataException("MFG Unlocker DLL is missing from the release.");
+                using (var input = dll.Open())
+                using (var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write))
+                    input.CopyTo(output);
+            }
+            if (!HashFile(path).Equals(MfgUnlockerSha256, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("MFG Unlocker DLL checksum does not match the pinned release.");
+            package.ExtractedHashes.Add(MfgUnlockerPath, MfgUnlockerSha256);
+            log("Verified MFG Unlocker v1.7.3 for OptiScaler's ASI loader.");
+        }
+
+        private static void DiscardMfgUnlocker(PreparedPackage package)
+        {
+            package.ExtractedHashes.Remove(MfgUnlockerPath);
+            string path = Path.Combine(package.ExtractedRoot, MfgUnlockerPath);
+            if (File.Exists(path)) File.Delete(path);
+            for (string directory = Path.GetDirectoryName(path);
+                 directory.Length > package.ExtractedRoot.TrimEnd(Path.DirectorySeparatorChar).Length;
+                 directory = Path.GetDirectoryName(directory))
+            {
+                if (!Directory.Exists(directory) || Directory.EnumerateFileSystemEntries(directory).Any()) break;
+                Directory.Delete(directory);
+            }
+        }
+
+        internal static string ManagedGpu(string gameBin)
+        {
+            string path = GetManifestPath(gameBin);
+            if (!File.Exists(path)) return null;
+            VerifiedRemovalPlan(gameBin, path);
+            return Str(ParseJsonObject(File.ReadAllText(path)), "gpu");
+        }
+
         internal static async Task<PreparedPackage> PrepareOfficialPackageAsync(Action<string> log,
             Action<string, int, long, long> progress = null)
         {
@@ -400,7 +484,7 @@ namespace BannerlordFG.Setup
                 if (progress != null) progress("connecting", -1, 0, 0);
                 using (var client = new WebClient())
                 {
-                    client.Headers[HttpRequestHeader.UserAgent] = "BannerlordFG-setup/1.1.4";
+                    client.Headers[HttpRequestHeader.UserAgent] = "BannerlordFG-setup/1.2.0";
                     client.Headers[HttpRequestHeader.Accept] = "application/vnd.github+json";
                     json = await WithDownloadDeadline(client.DownloadStringTaskAsync(Api), client,
                         TimeSpan.FromSeconds(35), "GitHub release metadata");
@@ -418,7 +502,7 @@ namespace BannerlordFG.Setup
                 if (progress != null) progress("downloading", 0, 0, 0);
                 using (var client = new WebClient())
                 {
-                    client.Headers[HttpRequestHeader.UserAgent] = "BannerlordFG-setup/1.1.4";
+                    client.Headers[HttpRequestHeader.UserAgent] = "BannerlordFG-setup/1.2.0";
                     int nextLogPercent = 25;
                     int lastReportedBucket = -1;
                     client.DownloadProgressChanged += (sender, args) => {
@@ -488,9 +572,22 @@ namespace BannerlordFG.Setup
                         throw new InvalidDataException("Duplicate extracted file name: " + relative);
                     pkg.ExtractedHashes.Add(relative, HashFile(file));
                 }
-                pkg.Verify();
                 log("Extracted file hashing and verification finished in " + validationTimer.ElapsedMilliseconds + " ms.");
-                log("OptiScaler archive and extracted files verified. Game files remain untouched until shutdown.");
+                UsePatchedOptiScaler(pkg, log);
+                if (progress != null) progress("plugin", -1, 0, 0);
+                // MFG Unlocker only lifts XeFG above 2x. If its release cannot be fetched or verified, OptiScaler
+                // still installs at 2x instead of failing the whole installation.
+                try { await PrepareMfgUnlockerAsync(pkg, log); }
+                catch (Exception ex) when (!(ex is OperationCanceledException))
+                {
+                    DiscardMfgUnlocker(pkg);
+                    log("MFG Unlocker skipped (" + ex.GetType().Name + ": " + ex.Message +
+                        "). OptiScaler installs without it; XeFG stays at 2x on NVIDIA and AMD GPUs. Repair later to retry.");
+                }
+                pkg.Verify();
+                log(pkg.IncludesMfgUnlocker
+                    ? "OptiScaler and MFG Unlocker files verified. Game files remain untouched until shutdown."
+                    : "OptiScaler files verified. Game files remain untouched until shutdown.");
                 if (progress != null)
                     progress("verified", 100, new FileInfo(pkg.Archive).Length, 0);
                 return pkg;
@@ -701,9 +798,12 @@ namespace BannerlordFG.Setup
         {
             string text = File.ReadAllText(ini);
             if (fsr31) text = PatchIni(text, "Upscalers", "Dx11Upscaler", "fsr31");
-            if (fsr31) text = OptionalPatchIni(text, "Sharpness", "OverrideSharpness", "false");
-            if (fsr31) text = OptionalPatchIni(text, "CAS", "Enabled", "false");
             else if (forceDlss) text = PatchIni(text, "Upscalers", "Dx11Upscaler", "dlss");
+            // Sharpening starts Off: overridden to 0, so neither the game's value nor the upscaler sharpens.
+            // The menu's Sharpening and Sharpness rows change these keys (and the shader) later.
+            text = OptionalPatchIni(text, "CAS", "Enabled", "false");
+            text = OptionalPatchIni(text, "Sharpness", "OverrideSharpness", "true");
+            text = OptionalPatchIni(text, "Sharpness", "Sharpness", "0.00");
             text = PatchIni(text, "FrameGen", "Enabled", "true");
             text = PatchIni(text, "FrameGen", "FGInput", "Upscaler");
             text = PatchIni(text, "FrameGen", "FGOutput", "XeFG");
@@ -715,7 +815,10 @@ namespace BannerlordFG.Setup
             text = ConfigureLiveControlAssignments(text);
             text = PatchIni(text, "Menu", "ShowFps", "true");
             text = PatchIni(text, "Menu", "FpsOverlayType", "0");
+            text = OptionalPatchIni(text, "Menu", "FpsOverlayUpdateInterval", "25");
             text = PatchIni(text, "Menu", "DisableSplash", "true");
+            // No GitHub version check at startup: the build is pinned and updated with the mod.
+            text = OptionalPatchIni(text, "Hotfix", "CheckForUpdate", "false");
             text = PatchIni(text, "Framerate", "FramerateLimit", "0");
             text = PatchIni(text, "UpscaleRatio", "UpscaleRatioOverrideEnabled", "false");
             text = PatchIni(text, "QualityOverrides", "QualityRatioOverrideEnabled", "false");
@@ -1000,6 +1103,18 @@ namespace BannerlordFG.Setup
             });
         }
 
+        // Older installers copied these distribution files alongside the runtime.
+        // Only the exact upstream paths can be claimed by an install manifest.
+        private static readonly HashSet<string> LegacyDistributionPaths =
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "setup_linux.sh",
+                "setup_windows.bat",
+                @"Licenses\DirectX_LICENSE.txt",
+                @"Licenses\FidelityFX_v2_LICENSE.md",
+                @"Licenses\XeSS_LICENSE.txt",
+            };
+
         private static bool ValidOwnedPath(string relative, string managedProxy)
         {
             if (string.IsNullOrWhiteSpace(relative) || Path.IsPathRooted(relative) ||
@@ -1010,6 +1125,7 @@ namespace BannerlordFG.Setup
                 x.EndsWith(" ", StringComparison.Ordinal) ||
                 x.EndsWith(".", StringComparison.Ordinal) ||
                 x.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)) return false;
+            if (LegacyDistributionPaths.Contains(relative)) return true;
             if (parts.Length == 1)
                 return relative.Equals("OptiScaler.dll", StringComparison.OrdinalIgnoreCase) ||
                     IsOwnedConfig(relative) ||
@@ -1084,7 +1200,13 @@ namespace BannerlordFG.Setup
                         !pair.Key.Equals("OptiScaler.ini.bannerlordfg-original.bak",
                             StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("Final manifest claims an untracked file: " + pair.Key);
-                    final.Add(pair.Key, Convert.ToString(pair.Value));
+                    string hash = Convert.ToString(pair.Value);
+                    // Distribution files were copied unchanged. Their final records
+                    // cannot supersede the checksums captured from the archive.
+                    if (LegacyDistributionPaths.Contains(pair.Key) &&
+                        !string.Equals(hash, installed[pair.Key], StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException("Legacy distribution file checksums disagree: " + pair.Key);
+                    final.Add(pair.Key, hash);
                 }
             }
             else
@@ -1196,6 +1318,45 @@ namespace BannerlordFG.Setup
             }
             if (found == 0)
                 log("No owning process module was identifiable. An open handle, security filter, or file policy may still block deletion.");
+        }
+
+        // MFG Unlocker writes these beside the game while it runs: RTXMFG-<process>-<id>.log and its
+        // .previous*.log rotations, RTXMFG-Universal.status.json, and RTXMFG-Universal.json (its settings).
+        // They are never in the manifest. Only an uninstall of an install that owned MFGUnlocker.asi removes
+        // them, after every tracked file is gone; a failure here never turns the uninstall into a failure.
+        private static readonly Regex MfgUnlockerRuntimeFile = new Regex(
+            @"^RTXMFG-(Universal(\.status)?\.json|[A-Za-z0-9_.-]+\.log)$",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        internal static bool IsMfgUnlockerRuntimeFile(string name) =>
+            !string.IsNullOrEmpty(name) && name.Length <= 200 && MfgUnlockerRuntimeFile.IsMatch(name);
+
+        private static void RemoveMfgUnlockerRuntimeFiles(string gameBin, Action<string> log)
+        {
+            int deleted = 0, kept = 0;
+            try
+            {
+                if ((File.GetAttributes(gameBin) & FileAttributes.ReparsePoint) != 0) return;
+                foreach (string path in Directory.GetFiles(gameBin, "RTXMFG-*", SearchOption.TopDirectoryOnly))
+                {
+                    if (!IsMfgUnlockerRuntimeFile(Path.GetFileName(path))) continue;
+                    try
+                    {
+                        FileAttributes attributes = File.GetAttributes(path);
+                        if ((attributes & (FileAttributes.ReparsePoint | FileAttributes.Directory)) != 0)
+                        { kept++; continue; }
+                        if ((attributes & FileAttributes.ReadOnly) != 0)
+                            File.SetAttributes(path, attributes & ~FileAttributes.ReadOnly);
+                        File.Delete(path);
+                        deleted++;
+                    }
+                    catch (Exception) { kept++; }
+                }
+            }
+            catch (Exception ex) { log("MFG Unlocker log cleanup skipped: " + ex.GetType().Name); return; }
+            if (deleted + kept > 0)
+                log("Removed " + deleted + " MFG Unlocker log/settings files" +
+                    (kept > 0 ? "; " + kept + " could not be removed." : "."));
         }
 
         internal static void Uninstall(string gameBin, Action<string> log)
@@ -1314,6 +1475,8 @@ namespace BannerlordFG.Setup
                     log("Verified uninstall complete: removed " + removed +
                         " managed files; " + alreadyMissing + " were already missing. " +
                         "Recovery snapshot: " + recovery);
+                    if (plan.Any(item => item.Relative.Equals(MfgUnlockerPath, StringComparison.OrdinalIgnoreCase)))
+                        RemoveMfgUnlockerRuntimeFiles(gameBin, log);
                 }
                 catch (Exception ex)
                 {
@@ -1370,7 +1533,8 @@ namespace BannerlordFG.Setup
         // Read-only preflight: avoid closing Bannerlord just to discover known
         // collisions. Caller has already completed package.Verify(); never
         // rehash the large package here. No existing files are changed.
-        internal static void CheckRuntimeCollisions(string gameBin, PreparedPackage package)
+        internal static void CheckRuntimeCollisions(string gameBin, PreparedPackage package,
+            bool replacingManagedInstall = false)
         {
             var root = package.ExtractedRoot;
             var files = RuntimePayloadFiles(root);
@@ -1378,15 +1542,20 @@ namespace BannerlordFG.Setup
                 Path.GetFileName(f).Equals("OptiScaler.dll", StringComparison.OrdinalIgnoreCase)) ||
                 !files.Any(f => Path.GetFileName(f).Equals("OptiScaler.ini", StringComparison.OrdinalIgnoreCase)))
                 throw new InvalidDataException("Verified OptiScaler package is missing required runtime files.");
+            var ownedPaths = replacingManagedInstall
+                ? new HashSet<string>(VerifiedRemovalPlan(gameBin, GetManifestPath(gameBin))
+                    .Select(item => item.Relative), StringComparer.OrdinalIgnoreCase)
+                : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var collisions = files.Select(f => f.Substring(root.Length)
                 .TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))
-                .Where(rel => File.Exists(Path.Combine(gameBin, rel))).ToArray();
+                .Where(rel => !ownedPaths.Contains(rel) && File.Exists(Path.Combine(gameBin, rel))).ToArray();
             if (collisions.Length > 0)
                 throw new IOException("Installation stopped: these runtime files already exist: " +
                     string.Join(", ", collisions.Take(8)) + ". Existing files were not changed.");
         }
 
-        internal static async Task InstallAsync(string gameBin, string vendor, bool useFsr31, Action<string> log, bool unattended = false, PreparedPackage prepared = null)
+        internal static async Task InstallAsync(string gameBin, string vendor, bool useFsr31,
+            Action<string> log, bool unattended = false, PreparedPackage prepared = null)
         {
             if (vendor != "NVIDIA" && vendor != "AMD" && vendor != "Intel")
                 throw new InvalidOperationException("Choose NVIDIA, AMD or Intel.");
@@ -1537,6 +1706,18 @@ namespace BannerlordFG.Setup
                     File.WriteAllText(temp, configured, new UTF8Encoding(false));
                     File.Replace(temp, ini, null);
                     log("AMD/Intel: DXGI spoofing enabled for DLSS inputs.");
+                }
+                if (pkg.IncludesMfgUnlocker)
+                {
+                    string configured = File.ReadAllText(ini);
+                    configured = PatchIni(configured, "Plugins", "LoadAsiPlugins", "true");
+                    string pending = ini + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                    try
+                    {
+                        File.WriteAllText(pending, configured, new UTF8Encoding(false));
+                        File.Replace(pending, ini, null);
+                    }
+                    finally { if (File.Exists(pending)) File.Delete(pending); }
                 }
                 var finalFiles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                 foreach (var rel in relative)

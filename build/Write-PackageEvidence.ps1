@@ -39,5 +39,8 @@ if (!(Test-Path -LiteralPath $lock)) { throw 'NuGet lock missing' }
     compiler = [Diagnostics.FileVersionInfo]::GetVersionInfo($compiler).FileVersion
     compileDependencies = (Get-Content -Raw (Join-Path $PSScriptRoot 'dependencies.json') | ConvertFrom-Json)
     nugetLockSha256 = (Get-FileHash -LiteralPath $lock).Hash.ToLowerInvariant()
-} | ConvertTo-Json -Depth 6 | Set-Content -Encoding UTF8 (Join-Path $dest.FullName 'build-info.json')
+} | ConvertTo-Json -Depth 6 | ForEach-Object {
+    # Same bytes (UTF-8, no BOM) on Windows PowerShell 5.1 and PowerShell 7.
+    [IO.File]::WriteAllText((Join-Path $dest.FullName 'build-info.json'), $_, [Text.UTF8Encoding]::new($false))
+}
 Write-Host "SHA-256: $hash"

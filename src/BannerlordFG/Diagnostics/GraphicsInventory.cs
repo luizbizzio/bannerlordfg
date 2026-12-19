@@ -20,6 +20,12 @@ namespace BannerlordFG.Diagnostics
         internal bool? FpsConfigured;
         internal string Upscaler = "unknown";
         internal string DirectX = "unknown";
+        internal string XeFgMultiplier = "unknown";
+        internal string Sharpening = "unknown";
+        internal bool? AsiPlugins;
+        internal bool? MfgUnlocker;
+        // "bannerlordfg-live" when the managed proxy is the patched build shipped in this module.
+        internal string OptiVariant = "unknown";
         internal readonly List<string> Conflicts = new List<string>();
     }
 
@@ -77,8 +83,22 @@ namespace BannerlordFG.Diagnostics
                     snapshot.FgConfigured = Boolean(Get(values, "FrameGen", "Enabled"));
                     snapshot.FpsConfigured = Boolean(Get(values, "Menu", "ShowFps"));
                     snapshot.Upscaler = Get(values, "Upscalers", "Dx11Upscaler") ?? "unknown";
+                    int count;
+                    if (int.TryParse(Get(values, "XeFG", "InterpolationCount"), out count) && count >= 1 && count <= 8)
+                        snapshot.XeFgMultiplier = (count + 1) + "x";
+                    snapshot.Sharpening = SharpeningState(values);
+                    snapshot.AsiPlugins = Boolean(Get(values, "Plugins", "LoadAsiPlugins"));
                 }
                 catch (Exception ex) { warning("OptiScaler configuration unreadable: " + ex.GetType().Name); }
+            }
+            if (snapshot.OptiScaler.Present)
+            {
+                try
+                {
+                    snapshot.MfgUnlocker = File.Exists(Path.Combine(gameBin, "OptiScaler", "plugins", "MFGUnlocker.asi"));
+                    snapshot.OptiVariant = BuildVariant(gameBin, managedProxy);
+                }
+                catch (Exception ex) { warning("OptiScaler build check failed: " + ex.GetType().Name); }
             }
 
             var recognized = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -172,6 +192,28 @@ namespace BannerlordFG.Diagnostics
             if (snapshot.OptiScaler.ValidInstall == false)
                 snapshot.Conflicts.Add("managed OptiScaler files or manifest failed integrity checks");
             return snapshot;
+        }
+
+        // OptiScaler's own keys: CAS Enabled turns the pass on, Sharpness Shader picks the filter.
+        private static string SharpeningState(Dictionary<string, string> values)
+        {
+            bool? enabled = Boolean(Get(values, "CAS", "Enabled"));
+            if (enabled == null) return "unknown";
+            string strength = Get(values, "Sharpness", "Sharpness") ?? "auto";
+            if (Boolean(Get(values, "Sharpness", "OverrideSharpness")) != true) strength = "game value";
+            if (enabled == false) return "off (strength " + strength + ")";
+            return (Get(values, "Sharpness", "Shader") ?? "rcas") + " at " + strength;
+        }
+
+        private static string BuildVariant(string gameBin, string managedProxy)
+        {
+            string proxy = Path.Combine(gameBin, managedProxy ?? "winmm.dll");
+            if (!File.Exists(proxy)) return "unknown";
+            string shipped = Path.GetFullPath(Path.Combine(gameBin, "..", "..", "Modules", "BannerlordFG",
+                "bin", "Win64_Shipping_Client", "OptiScalerLive", "OptiScaler.dll"));
+            if (!File.Exists(shipped)) return "unknown (module build missing)";
+            return string.Equals(Hash(proxy), Hash(shipped), StringComparison.OrdinalIgnoreCase)
+                ? "bannerlordfg-live" : "other (no live controls)";
         }
 
         private static bool VerifyManifest(string gameBin, Dictionary<string, object> manifest,

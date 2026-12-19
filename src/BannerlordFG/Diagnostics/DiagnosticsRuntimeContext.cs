@@ -11,6 +11,19 @@ namespace BannerlordFG.Diagnostics
         private static string[] _activeIds;
         private static string _activeSource = "unknown";
         private static string _graphicsStatus = "OptiScaler status unknown; activity unknown";
+        private static Func<string> _liveControls;
+
+        // Set by the game side, which owns the OptiScaler bridge. Diagnostics only read it.
+        internal static void SetLiveControlsProbe(Func<string> probe) { lock (Gate) _liveControls = probe; }
+
+        internal static string LiveControls()
+        {
+            Func<string> probe;
+            lock (Gate) probe = _liveControls;
+            if (probe == null) return "unknown";
+            try { return probe() ?? "unknown"; }
+            catch (Exception ex) { return "unreadable (" + ex.GetType().Name + ")"; }
+        }
 
         internal static void SetActiveModules(IEnumerable<string> ids, string source)
         {

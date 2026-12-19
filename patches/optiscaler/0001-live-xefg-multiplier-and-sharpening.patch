@@ -1,0 +1,215 @@
+diff --git a/OptiScaler/framegen/xefg/XeFG_Dx12.cpp b/OptiScaler/framegen/xefg/XeFG_Dx12.cpp
+index 0e15ce1e..f1c1e665 100644
+--- a/OptiScaler/framegen/xefg/XeFG_Dx12.cpp
++++ b/OptiScaler/framegen/xefg/XeFG_Dx12.cpp
+@@ -14,6 +14,48 @@
+ 
+ using namespace DirectX;
+ 
++#include <atomic>
++
++// Live multiplier control for a host running in the same process (BannerlordFG).
++// A request can come from any thread; it is applied in EvaluateState on the frame generation path,
++// where the XeFG menu slider's value is read too, so XeFG changes the count without a restart.
++namespace
++{
++std::atomic<int> liveRequestedCount { 0 };
++std::atomic<int> liveConfiguredCount { 0 };
++std::atomic<int> liveActiveCount { 0 };
++std::atomic<int> liveMaxCount { 0 };
++} // namespace
++
++// count is the number of interpolated frames: 1 = 2X, 2 = 3X ... Returns 1 when the request was queued.
++extern "C" __declspec(dllexport) int OptiScalerXeFGRequestInterpolationCount(int count)
++{
++    if (count < 1 || count > 8)
++        return 0;
++
++    liveRequestedCount.store(count);
++    return 1;
++}
++
++// Returns 1 once XeFG has reported its state. Counts are interpolated frames, 0 = unknown.
++// configured: the Frame Gen setting (a pending request included), active: frames XeFG interpolates now,
++// maximum: the most the current XeFG swapchain supports.
++extern "C" __declspec(dllexport) int OptiScalerXeFGGetState(int* configured, int* active, int* maximum)
++{
++    const int requested = liveRequestedCount.load();
++
++    if (configured != nullptr)
++        *configured = requested > 0 ? requested : liveConfiguredCount.load();
++
++    if (active != nullptr)
++        *active = liveActiveCount.load();
++
++    if (maximum != nullptr)
++        *maximum = liveMaxCount.load();
++
++    return liveConfiguredCount.load() > 0 ? 1 : 0;
++}
++
+ void XeFG_Dx12::xefgLogCallback(const char* message, xefg_swapchain_logging_level_t level, void* userData)
+ {
+     switch (level)
+@@ -1013,6 +1055,23 @@ void XeFG_Dx12::EvaluateState(ID3D12Device* device, FG_Constants& fgConstants)
+ 
+     auto& state = State::Instance();
+ 
++    // Live multiplier request from OptiScalerXeFGRequestInterpolationCount
++    if (const int requested = liveRequestedCount.exchange(0); requested > 0)
++    {
++        const int maxCount = GetMaxInterpolationCount();
++        const int count = maxCount > 0 ? std::min(requested, maxCount) : requested;
++
++        if (Config::Instance()->FGXeFGInterpolationCount.value_or_default() != count)
++        {
++            Config::Instance()->FGXeFGInterpolationCount = count;
++            LOG_INFO("Live control: interpolation count set to {} ({}X)", count, count + 1);
++        }
++    }
++
++    liveConfiguredCount.store(std::max(Config::Instance()->FGXeFGInterpolationCount.value_or_default(), 1));
++    liveActiveCount.store(std::max(_framesToInterpolate, 0));
++    liveMaxCount.store(std::max(GetMaxInterpolationCount(), 0));
++
+     // If needed hooks are missing or XeFG proxy is not inited or FG swapchain is not created
+     if (!XeFGProxy::InitXeFG() || state.currentFGSwapchain == nullptr)
+         return;
+diff --git a/OptiScaler/upscalers/IFeature.cpp b/OptiScaler/upscalers/IFeature.cpp
+index 5803182f..474e8b77 100644
+--- a/OptiScaler/upscalers/IFeature.cpp
++++ b/OptiScaler/upscalers/IFeature.cpp
+@@ -4,6 +4,65 @@
+ 
+ #include <magic_enum.hpp>
+ 
++#include <atomic>
++#include <cstring>
++
++// Live sharpening control for a host running in the same process (BannerlordFG).
++// A request can come from any thread; ApplyLiveSharpeningRequest applies it at the start of an upscaler Evaluate,
++// on the thread that reads these settings, the same way the overlay's Sharpness options change them.
++namespace
++{
++// High 32 bits: shader + 2 (1 = off), low 32 bits: strength as float bits. 0 = no request.
++std::atomic<uint64_t> liveSharpeningRequest { 0 };
++} // namespace
++
++// shader: -1 = off, otherwise a SharpenShader value (0 RCAS, 1 Depth Aware, 2 Depth Aware DAS, 3 BaBa, 4 OptiSharpen).
++// strength: 0.0 - 1.0, ignored when off. Returns 1 when the request was queued.
++extern "C" __declspec(dllexport) int OptiScalerSetSharpening(int shader, float strength)
++{
++    if (shader < -1 || shader > (int) SharpenShader::OptiSharpen || !(strength >= 0.0f && strength <= 1.0f))
++        return 0;
++
++    uint32_t bits = 0;
++    std::memcpy(&bits, &strength, sizeof(bits));
++    liveSharpeningRequest.store((static_cast<uint64_t>(shader + 2) << 32) | bits);
++    return 1;
++}
++
++void ApplyLiveSharpeningRequest()
++{
++    const uint64_t request = liveSharpeningRequest.exchange(0);
++
++    if (request == 0)
++        return;
++
++    const int shader = static_cast<int>(request >> 32) - 2;
++    const uint32_t bits = static_cast<uint32_t>(request);
++    float strength = 0.0f;
++    std::memcpy(&strength, &bits, sizeof(strength));
++
++    auto config = Config::Instance();
++
++    // Overridden sharpness, so the game's value can't turn sharpening back on. Off is 0, which also stops the
++    // upscaler's own sharpening and the RCAS that XeSS and newer DLSS always use when sharpness is above 0.
++    config->OverrideSharpness = true;
++
++    if (shader < 0)
++    {
++        config->RcasEnabled = false;
++        config->Sharpness = 0.0f;
++        LOG_INFO("Live control: sharpening off");
++    }
++    else
++    {
++        config->SharpnessShader = static_cast<SharpenShader>(shader);
++        config->RcasEnabled = true;
++        config->Sharpness = strength;
++        LOG_INFO("Live control: sharpening {} at {:.2f}", magic_enum::enum_name(static_cast<SharpenShader>(shader)),
++                 strength);
++    }
++}
++
+ void IFeature::SetHandle(unsigned int InHandleId)
+ {
+     _handle = new NVSDK_NGX_Handle { InHandleId };
+diff --git a/OptiScaler/upscalers/IFeature_Dx11.cpp b/OptiScaler/upscalers/IFeature_Dx11.cpp
+index e1d4d709..9fdd067b 100644
+--- a/OptiScaler/upscalers/IFeature_Dx11.cpp
++++ b/OptiScaler/upscalers/IFeature_Dx11.cpp
+@@ -94,8 +94,12 @@ bool IFeature_Dx11::Init(ID3D11Device* InDevice, ID3D11DeviceContext* InContext,
+     return result;
+ }
+ 
++void ApplyLiveSharpeningRequest(); // IFeature.cpp
++
+ bool IFeature_Dx11::Evaluate(ID3D11DeviceContext* InDeviceContext, NVSDK_NGX_Parameter* InParameters)
+ {
++    ApplyLiveSharpeningRequest();
++
+     // Frees deferred objects even when presents aren't hooked
+     DeferredRelease::Collect();
+ 
+diff --git a/OptiScaler/upscalers/IFeature_Dx11wDx12.cpp b/OptiScaler/upscalers/IFeature_Dx11wDx12.cpp
+index 9cc3a82d..b651ecf8 100644
+--- a/OptiScaler/upscalers/IFeature_Dx11wDx12.cpp
++++ b/OptiScaler/upscalers/IFeature_Dx11wDx12.cpp
+@@ -293,8 +293,12 @@ bool IFeature_Dx11wDx12::Init(ID3D11Device* InDevice, ID3D11DeviceContext* InCon
+     return IsInited();
+ }
+ 
++void ApplyLiveSharpeningRequest(); // IFeature.cpp
++
+ bool IFeature_Dx11wDx12::Evaluate(ID3D11DeviceContext* InDeviceContext, NVSDK_NGX_Parameter* InParameters)
+ {
++    ApplyLiveSharpeningRequest();
++
+     // Frees deferred objects even when presents aren't hooked
+     DeferredRelease::Collect();
+ 
+diff --git a/OptiScaler/upscalers/IFeature_Dx12.cpp b/OptiScaler/upscalers/IFeature_Dx12.cpp
+index 9ed18cae..f28dd0ee 100644
+--- a/OptiScaler/upscalers/IFeature_Dx12.cpp
++++ b/OptiScaler/upscalers/IFeature_Dx12.cpp
+@@ -344,8 +344,12 @@ bool IFeature_Dx12::Init(ID3D12Device* InDevice, ID3D12GraphicsCommandList* InCo
+     return result;
+ }
+ 
++void ApplyLiveSharpeningRequest(); // IFeature.cpp
++
+ bool IFeature_Dx12::Evaluate(ID3D12GraphicsCommandList* InCommandList, NVSDK_NGX_Parameter* InParameters)
+ {
++    ApplyLiveSharpeningRequest();
++
+     // Frees deferred objects even when presents aren't hooked
+     DeferredRelease::Collect();
+ 
+diff --git a/OptiScaler/upscalers/IFeature_Vk.cpp b/OptiScaler/upscalers/IFeature_Vk.cpp
+index 8756c91b..c1f1bc12 100644
+--- a/OptiScaler/upscalers/IFeature_Vk.cpp
++++ b/OptiScaler/upscalers/IFeature_Vk.cpp
+@@ -88,8 +88,12 @@ bool IFeature_Vk::Init(VkInstance InInstance, VkPhysicalDevice InPD, VkDevice In
+     return result;
+ }
+ 
++void ApplyLiveSharpeningRequest(); // IFeature.cpp
++
+ bool IFeature_Vk::Evaluate(VkCommandBuffer InCmdBuffer, NVSDK_NGX_Parameter* InParameters)
+ {
++    ApplyLiveSharpeningRequest();
++
+     // Frees deferred objects even when presents aren't hooked
+     DeferredRelease::Collect();
+ 

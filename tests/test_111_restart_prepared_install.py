@@ -16,6 +16,7 @@ def test_unpack_before_worker_signals_game_to_exit():
     worker = AUTO.split("internal static void Run(string requestedGameBin, int waitPid)", 1)[1]
     assert prepare.index('progress("extracting", -1') < prepare.index('progress("verified", 100')
     assert prepare.index("ExtractSafe(pkg.Archive, unpacked)") < prepare.index("pkg.Verify();")
+    assert prepare.index("await PrepareMfgUnlockerAsync(pkg, log);") < prepare.index("pkg.Verify();")
     assert worker.index("PrepareOfficialPackageAsync(") < worker.index('WriteAtomic(ready, waitPid.ToString());')
     assert "Preparing OptiScaler files before closing the game" in SUB
 

@@ -3,6 +3,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -24,23 +25,26 @@ internal static class DiagnosticsExtendedTests
         ExportTests(root, check);
         ExplorerWorkflowTests(root, check);
         NativeMenuTests(check);
+        XeFgCapabilityTests(root, check);
     }
 
     private static void NativeMenuTests(Action<bool, string> check)
     {
         check(NativeMenuLayout.Rows(true, false).SequenceEqual(new[] {
-            NativeMenuRow.FrameGeneration, NativeMenuRow.FpsCounter,
-            NativeMenuRow.Uninstall, NativeMenuRow.ExportDiagnostics }),
+            NativeMenuRow.FrameGeneration, NativeMenuRow.Multiplier, NativeMenuRow.UpscalingQuality, NativeMenuRow.Sharpening,
+            NativeMenuRow.SharpnessStrength, NativeMenuRow.FpsCounter,
+            NativeMenuRow.Version, NativeMenuRow.Uninstall, NativeMenuRow.ExportDiagnostics }),
             "Installed native menu puts OptiScaler above Diagnostics");
         check(NativeMenuLayout.Rows(false, false).SequenceEqual(new[] {
-            NativeMenuRow.Install, NativeMenuRow.ExportDiagnostics }),
+            NativeMenuRow.Version, NativeMenuRow.Install, NativeMenuRow.ExportDiagnostics }),
             "Not-installed native menu puts Install above Diagnostics");
         check(NativeMenuLayout.Rows(false, true).SequenceEqual(new[] {
-            NativeMenuRow.Repair, NativeMenuRow.ExportDiagnostics }),
+            NativeMenuRow.Version, NativeMenuRow.Repair, NativeMenuRow.ExportDiagnostics }),
             "Incomplete native menu puts Repair above Diagnostics");
         check(NativeMenuLayout.Rows(true, false).SequenceEqual(new[] {
-            NativeMenuRow.FrameGeneration, NativeMenuRow.FpsCounter,
-            NativeMenuRow.Uninstall, NativeMenuRow.ExportDiagnostics }),
+            NativeMenuRow.FrameGeneration, NativeMenuRow.Multiplier, NativeMenuRow.UpscalingQuality, NativeMenuRow.Sharpening,
+            NativeMenuRow.SharpnessStrength, NativeMenuRow.FpsCounter,
+            NativeMenuRow.Version, NativeMenuRow.Uninstall, NativeMenuRow.ExportDiagnostics }),
             "Reopened installed menu keeps the same row order");
         var graphics = new GraphicsSnapshot {
             OptiBuild = "nightly-20261116", Backend = "XeFG", FgConfigured = true };
@@ -57,6 +61,31 @@ internal static class DiagnosticsExtendedTests
         DiagnosticsRuntimeContext.SetGraphicsStatus(graphics);
         check(DiagnosticsRuntimeContext.GraphicsStatus().Contains("XeFG unknown"),
             "Unknown XeFG configuration stays unknown in native status");
+    }
+
+    private static void XeFgCapabilityTests(string root, Action<bool, string> check)
+    {
+        string logPath = Path.Combine(root, "capability-OptiScaler.log");
+        DateTime now = DateTime.Now;
+        DateTime start = now.AddSeconds(-30);
+        string Header(DateTime time) => "[" + time.ToString("HH:mm:ss.ffffff", CultureInfo.InvariantCulture) +
+            "] [W] OptiScaler v10.0.0-dev (b5b4ec1c) loaded\n";
+        const string report = "[00:00:00.000000] [I] XeFG_Dx12::CreateSwapchain1Internal Max supported interpolations: ";
+        check(new XeFgCapabilities(logPath, start).ReadMaximum() == 2,
+            "The multiplier stays at 2x until XeFG reports a limit");
+        File.WriteAllText(logPath, Header(now.AddMinutes(-2)) + report + "5\n");
+        check(new XeFgCapabilities(logPath, start).ReadMaximum() == 2,
+            "A 6x report from a previous process is ignored");
+        File.WriteAllText(logPath, Header(now.AddSeconds(-20)) + report + "5\n" + report + "3\n");
+        var current = new XeFgCapabilities(logPath, start);
+        check(current.ReadMaximum() == 4, "The latest XeFG report limits the selector to 4x");
+        File.AppendAllText(logPath, report + "5\n");
+        System.Threading.Thread.Sleep(1100);
+        check(current.ReadMaximum() == 6, "A later XeFG capability report updates the selector to 6x");
+        File.WriteAllText(logPath, Header(now.AddSeconds(-10)) +
+            "[00:00:00.000000] [I] FSRFG::Init Max supported interpolations: 5\n");
+        check(new XeFgCapabilities(logPath, start).ReadMaximum() == 2,
+            "An FSR Frame Generation report cannot change the XeFG limit");
     }
 
     private static void VendorTests(Action<bool, string> check)

@@ -3,7 +3,7 @@ setlocal EnableExtensions DisableDelayedExpansion
 rem Pure CMD build. tar.exe here handles ZIP packaging, NOT the OptiScaler 7z.
 rem Requires VS 2022 Build Tools + MSBuild + .NET Framework 4.7.2 targeting pack.
 set "ROOT=%~dp0"
-set "MOD_VERSION=1.1.4"
+set "MOD_VERSION=1.2.0"
 set "PACKAGE_ONLY="
 if /I "%~1"=="--package-only" set "PACKAGE_ONLY=1"
 if not "%~1"=="" if /I not "%~1"=="--package-only" if /I not "%~1"=="--deploy-only" (
@@ -18,6 +18,7 @@ set "SOURCE=%ROOT%Module\BannerlordFG"
 set "OUT=%SOURCE%\bin\Win64_Shipping_Client"
 set "TARGET=%MODULES%\BannerlordFG"
 set "HARMONY=%ROOT%deps\Harmony\0Harmony.dll"
+set "OPTI_LIVE=%ROOT%deps\OptiScalerLive\OptiScaler.dll"
 set "ARCHIVE=%ROOT%BannerlordFG-v%MOD_VERSION%.zip"
 set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
 set "TMPBUILD=%TEMP%\BannerlordFG-build-%RANDOM%-%RANDOM%"
@@ -88,6 +89,13 @@ if not exist "%HARMONY%" (
   if errorlevel 1 goto :fail
 )
 
+rem The installer swaps in this OptiScaler build (pinned commit + patches\optiscaler).
+rem build\Build-OptiScaler.ps1 produces it; CI runs that step before this script.
+if not exist "%OPTI_LIVE%" (
+  set "ERROR_MSG=Patched OptiScaler missing. Run build\Build-OptiScaler.ps1 first"
+  goto :fail
+)
+
  echo [2/5] Compiling BannerlordFG...
 "%MSBUILD%" "%ROOT%src\BannerlordFG\BannerlordFG.csproj" /t:Rebuild /p:Configuration=Release "/p:BannerlordDir=%GAME%" /v:minimal
 if errorlevel 1 (
@@ -123,6 +131,12 @@ if errorlevel 1 (
   set "ERROR_MSG=Failed to copy Harmony to compiled module"
   goto :fail
 )
+mkdir "%OUT%\OptiScalerLive" >nul 2>nul
+copy /Y "%OPTI_LIVE%" "%OUT%\OptiScalerLive\OptiScaler.dll" >nul
+if errorlevel 1 (
+  set "ERROR_MSG=Failed to copy the patched OptiScaler to compiled module"
+  goto :fail
+)
 for %%F in (BannerlordFG.dll BannerlordFG.Maintenance.dll 0Harmony.dll SharpCompress.dll Microsoft.Bcl.AsyncInterfaces.dll System.Text.Encoding.CodePages.dll System.Memory.dll System.Buffers.dll System.Numerics.Vectors.dll System.Runtime.CompilerServices.Unsafe.dll System.Threading.Tasks.Extensions.dll) do if not exist "%OUT%\%%F" (
   set "ERROR_MSG=Missing compiled module file: %%F"
   goto :fail
@@ -149,7 +163,7 @@ if not exist "%TMPBUILD%\package\BannerlordFG\bin\Win64_Shipping_Client\" (
   set "ERROR_MSG=Could not create isolated ZIP staging directory"
   goto :fail
 )
-for %%F in (HARMONY_LICENSE.txt LICENSE README_FIRST_RUN.txt RECOVERY_GUIDE.txt SHARPCOMPRESS_LICENSE.txt SubModule.xml THIRD_PARTY_NOTICES.txt UNINSTALL_WINDOWS.ps1) do (
+for %%F in (HARMONY_LICENSE.txt INSTALL_MFG_UNLOCKER.ps1 LICENSE README_FIRST_RUN.txt RECOVERY_GUIDE.txt SHARPCOMPRESS_LICENSE.txt SubModule.xml THIRD_PARTY_NOTICES.txt UNINSTALL_WINDOWS.ps1) do (
   copy /Y "%SOURCE%\%%F" "%TMPBUILD%\package\BannerlordFG\%%F" >nul
   if errorlevel 1 (
     set "ERROR_MSG=Missing release document: %%F"
@@ -162,6 +176,12 @@ for %%F in (BannerlordFG.dll BannerlordFG.Maintenance.dll BannerlordFG.Helper.cm
     set "ERROR_MSG=Missing release runtime file: %%F"
     goto :fail
   )
+)
+mkdir "%TMPBUILD%\package\BannerlordFG\bin\Win64_Shipping_Client\OptiScalerLive" >nul 2>nul
+copy /Y "%OUT%\OptiScalerLive\OptiScaler.dll" "%TMPBUILD%\package\BannerlordFG\bin\Win64_Shipping_Client\OptiScalerLive\OptiScaler.dll" >nul
+if errorlevel 1 (
+  set "ERROR_MSG=Missing release runtime file: OptiScalerLive\OptiScaler.dll"
+  goto :fail
 )
 tar.exe -a -cf "%ARCHIVE%" -C "%TMPBUILD%\package" BannerlordFG
 if errorlevel 1 (
@@ -185,6 +205,10 @@ for %%F in (BannerlordFG.dll BannerlordFG.Maintenance.dll 0Harmony.dll SharpComp
 )
 if not exist "%TMPBUILD%\stage\BannerlordFG\bin\Win64_Shipping_Client\BannerlordFG.Helper.cmd" (
   set "ERROR_MSG=Generated ZIP is missing CMD helper"
+  goto :fail
+)
+if not exist "%TMPBUILD%\stage\BannerlordFG\bin\Win64_Shipping_Client\OptiScalerLive\OptiScaler.dll" (
+  set "ERROR_MSG=Generated ZIP is missing the patched OptiScaler"
   goto :fail
 )
 if not exist "%TMPBUILD%\stage\BannerlordFG\SubModule.xml" (
@@ -259,6 +283,11 @@ for %%F in (BannerlordFG.dll BannerlordFG.Maintenance.dll 0Harmony.dll SharpComp
 fc /B "%TMPBUILD%\stage\BannerlordFG\bin\Win64_Shipping_Client\BannerlordFG.Helper.cmd" "%TARGET%\bin\Win64_Shipping_Client\BannerlordFG.Helper.cmd" > "%TMPBUILD%\verify-helper.log" 2>&1
 if errorlevel 1 (
   set "ERROR_MSG=Deployed CMD helper differs from package"
+  goto :rollback
+)
+fc /B "%TMPBUILD%\stage\BannerlordFG\bin\Win64_Shipping_Client\OptiScalerLive\OptiScaler.dll" "%TARGET%\bin\Win64_Shipping_Client\OptiScalerLive\OptiScaler.dll" > "%TMPBUILD%\verify-optiscaler.log" 2>&1
+if errorlevel 1 (
+  set "ERROR_MSG=Deployed patched OptiScaler differs from package"
   goto :rollback
 )
 fc /B "%TMPBUILD%\stage\BannerlordFG\SubModule.xml" "%TARGET%\SubModule.xml" > "%TMPBUILD%\verify-xml.log" 2>&1

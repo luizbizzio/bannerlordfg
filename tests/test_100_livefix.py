@@ -20,9 +20,9 @@ def test_only_frame_generation_title_and_no_upscaling_required_button():
     assert 'ExplainUpscaling' not in UI
     assert 'Frame Generation requires DLSS or FSR upscaling' in UI
 
-def test_multiplier_is_fixed_without_action():
-    assert 'Fixed at 2x.' in UI
-    assert 'IdMultiplier' not in UI
+def test_multiplier_uses_detected_limit_without_action():
+    assert '_controller.MaximumMultiplier' in UI
+    assert 'CreateAction(vm, IdMultiplier' not in UI
     assert 'ExplainMultiplier' not in UI
 
 def test_live_control_toggle_requires_initialized_backend():

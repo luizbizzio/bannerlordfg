@@ -43,6 +43,6 @@ def test_one_persistent_mod_log_and_short_lived_host_buffer():
 
 def test_version_and_nightly_not_changed():
     opt=(R/'src/BannerlordFG.Setup/OptiInstaller.cs').read_text()
-    assert 'internal const string Tag = "nightly-20261217"' in opt
+    assert 'internal const string Tag = "nightly-20261219"' in opt
     assert '6cd5704b47ff883666df7fec80ce55d113ecc1097a1db5caa3a1058bc007c2d0' in opt
     assert f'v{VERSION}' in (R/'Module/BannerlordFG/SubModule.xml').read_text()

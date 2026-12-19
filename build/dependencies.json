@@ -17,5 +17,12 @@
     "version": "2.3.3",
     "sha256": "87b63ddb92f04fcb89c30b7ebae473c948dd65e80569eb94aef08b163bc3bf63",
     "asset": "lib/net472/0Harmony.dll"
+  },
+  "optiscalerLive": {
+    "repository": "https://github.com/optiscaler/OptiScaler.git",
+    "nightly": "nightly-20261219",
+    "commit": "b5b4ec1cd2caf8c1549c94aae222e226a1cbfe4a",
+    "patch": "patches/optiscaler/0001-live-xefg-multiplier-and-sharpening.patch",
+    "output": "deps/OptiScalerLive/OptiScaler.dll"
   }
 }

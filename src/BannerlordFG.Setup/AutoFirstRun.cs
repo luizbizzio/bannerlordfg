@@ -181,6 +181,47 @@ namespace BannerlordFG.Setup
             catch (Exception ex) { Log("Manual uninstall failed: " + ex); throw; }
         }
 
+        internal static void RunManualMfgInstall(string requestedGameBin, string requestedGpu)
+        {
+            string gameBin = OptiInstaller.ValidateGameBin(requestedGameBin);
+            if (OptiInstaller.BannerlordIsRunning(gameBin))
+                throw new InvalidOperationException("Close Bannerlord before installing MFG Unlocker.");
+            Directory.CreateDirectory(Folder);
+            using (var mutex = new Mutex(false, "Local\\BannerlordFG-auto-" +
+                Path.GetFileName(StatePath(gameBin, ""))))
+            {
+                bool acquired = false;
+                try
+                {
+                    try { acquired = mutex.WaitOne(0); }
+                    catch (AbandonedMutexException) { acquired = true; }
+                    if (!acquired) throw new IOException("Another OptiScaler installer is already running.");
+                    string previousGpu = OptiInstaller.ManagedGpu(gameBin);
+                    bool hasInstall = previousGpu != null;
+                    if (!hasInstall && OptiInstaller.ExistingInstallStatus(gameBin) != null)
+                        throw new IOException("An unmanaged OptiScaler installation is present.");
+                    string gpu = string.IsNullOrEmpty(requestedGpu) ?
+                        (string.IsNullOrEmpty(previousGpu) ? DetectGpu(gameBin, 0) : previousGpu) : requestedGpu;
+                    if (gpu != "NVIDIA" && gpu != "AMD" && gpu != "Intel")
+                        throw new InvalidOperationException("Specify NVIDIA, AMD or Intel.");
+                    using (var package = OptiInstaller.PrepareOfficialPackageAsync(Log).GetAwaiter().GetResult())
+                    {
+                        package.Verify();
+                        // This entry point exists to add MFG Unlocker; never swap a working install for one without it.
+                        if (!package.IncludesMfgUnlocker)
+                            throw new IOException("MFG Unlocker could not be downloaded or verified. The current installation was not changed.");
+                        OptiInstaller.CheckRuntimeCollisions(gameBin, package, hasInstall);
+                        if (hasInstall) OptiInstaller.Uninstall(gameBin, Log);
+                        OptiInstaller.InstallAsync(gameBin, gpu, true, Log, true, package)
+                            .GetAwaiter().GetResult();
+                    }
+                    File.Delete(StatePath(gameBin, ".disabled"));
+                    WriteAtomic(StatePath(gameBin, ".enable-next-launch"), "true");
+                }
+                finally { if (acquired) mutex.ReleaseMutex(); }
+            }
+        }
+
         // User-initiated uninstall: game calls native QuitGame; helper only waits.
         // Never terminate or relaunch the game on uninstall.
         internal static void RunUninstall(string requestedGameBin, int waitPid)

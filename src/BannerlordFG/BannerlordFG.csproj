@@ -56,6 +56,7 @@
     <Compile Include="Core\FgSettings.cs" />
     <Compile Include="Core\OptiProfile.cs" />
     <Compile Include="Core\OptiLiveHotkeys.cs" />
+    <Compile Include="Core\OptiLiveControl.cs" />
     <Compile Include="Core\GameGraphicsBridge.cs" />
     <Compile Include="Core\Locale.cs" />
     <Compile Include="Core\FgController.cs" />
@@ -63,6 +64,7 @@
     <Compile Include="Core\NativePerformancePatch.cs" />
     <Compile Include="Core\FgMenuOptions.cs" />
     <Compile Include="Core\NativeMenuLayout.cs" />
+    <Compile Include="Core\XeFgCapabilities.cs" />
     <Compile Include="Core\NativeFpsCounter.cs" />
     <Compile Include="Core\NativeUpscalingLock.cs" />
     <Compile Include="Core\NativeUnlimitedLimiter.cs" />

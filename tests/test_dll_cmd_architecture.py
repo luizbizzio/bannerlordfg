@@ -20,7 +20,7 @@ def test_maintenance_build_is_library_not_executable():
     assert not (R/'src/BannerlordFG.Setup/SetupForm.cs').exists()
 
 def test_cmd_uses_windows_host_with_no_policy_bypass_or_remote_script():
-    assert 'powershell.exe -NoLogo -NoProfile -NonInteractive' in CMD
+    assert '"%BFG_POWERSHELL%" -NoLogo -NoProfile -NonInteractive' in CMD
     assert '-ExecutionPolicy Bypass' not in CMD
     assert 'Invoke-Expression' not in CMD and 'DownloadString' not in CMD
     assert '[System.Reflection.Assembly]::LoadFrom($env:BFG_MAINTENANCE)' in CMD

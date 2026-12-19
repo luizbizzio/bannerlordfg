@@ -47,7 +47,7 @@ jobs:
     needs: existing
     if: "!cancelled() && (needs.existing.result == 'skipped' || (needs.existing.result == 'success' && needs.existing.outputs.complete == 'false'))"
     runs-on: windows-2022
-    timeout-minutes: 25
+    timeout-minutes: 60
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -77,6 +77,9 @@ jobs:
       - name: Obtain verified build dependencies
         shell: pwsh
         run: ./build/Prepare-References.ps1 -ReferenceRoot "$env:RUNNER_TEMP/bannerlord-reference-only"
+      - name: Build OptiScaler from the pinned commit with patches/optiscaler
+        shell: pwsh
+        run: ./build/Build-OptiScaler.ps1 -WorkRoot "$env:RUNNER_TEMP/optiscaler"
       - name: Compile and package without a game installation
         shell: pwsh
         run: |

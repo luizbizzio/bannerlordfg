@@ -13,10 +13,10 @@ U=(R/'src/BannerlordFG.Setup/FpsCounterCleanup.cs').read_text()
 L=(R/'src/BannerlordFG.Setup/NativeLimiterCleanup.cs').read_text()
 
 class Changes0312(unittest.TestCase):
-    def test_multiplier_fixed_and_custom_slider_absent(self):
+    def test_multiplier_starts_at_2x_and_custom_fps_slider_is_absent(self):
         self.assertNotIn('FgBaseLimitData',N+D)
-        self.assertIn('GetSelectableOptionsLimit() => 1',D)
-        self.assertIn('new SelectionData(false, "2x")',D)
+        self.assertIn('GetSelectableOptionsLimit() => Maximum - 1',D)
+        self.assertIn('Enumerable.Range(2, GetSelectableOptionsLimit())',D)
     def test_show_fps_uses_optiscaler_and_legacy_cleanup_remains(self):
         self.assertIn('Controller.TrySetFpsOverlay(desired, out message)',D)
         self.assertNotIn('if (ok) _requestRestart?.Invoke();',D)

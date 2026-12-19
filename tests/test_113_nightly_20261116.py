@@ -50,4 +50,4 @@ def test_no_untested_automatic_reshade_integration():
     assert 'LoadReshade' not in OPTI
     assert 'ReShade64.dll' not in OPTI
     assert 'does not automatically enable ReShade' in README
-    assert 'nightly-20261217' in README
+    assert 'nightly-20261219' in README

@@ -17,9 +17,24 @@ OptiScaler:
   Source: https://github.com/optiscaler/OptiScaler
   Third-party project using GPL-3.0 and potentially additional licenses
   for its included components. Refer to the exact release's license notices.
-  BannerlordFG source packages do not include OptiScaler binaries.
-  Its installer downloads an official pinned build on the player's PC.
+  The installer downloads an official pinned nightly on the player's PC.
+  The release ZIP also contains bin/Win64_Shipping_Client/OptiScalerLive/
+  OptiScaler.dll: a MODIFIED OptiScaler (GPL-3.0), built from the same
+  nightly's upstream commit plus patches/optiscaler in the BannerlordFG
+  source repository (https://github.com/luizbizzio/BannerlordFG). The
+  change adds live XeFG multiplier and sharpening controls. It replaces only the official
+  OptiScaler.dll; every other OptiScaler file comes from the official build.
   A download does not change the license of the separate OptiScaler files.
+
+MFG Unlocker v1.7.3 (OptiScaler\plugins\MFGUnlocker.asi):
+  Copyright (c) dashdogy. MIT License for the original project code.
+  Source: https://github.com/dashdogy/MFG-Unlocker
+  Not included in this ZIP. Install and Repair download the pinned release
+  on the player's PC and check its SHA-256. It unlocks XeFG beyond 2x on
+  NVIDIA and AMD GPUs. MFGUnlocker.dll also embeds XeSS Frame Generation
+  program data derived from Intel's XeSS SDK; that data is not covered by
+  the MIT License and remains subject to Intel's licence terms (see the
+  release's NOTICE.md).
 
 Mount & Blade II: Bannerlord:
   Game and TaleWorlds assemblies belong to their respective owners.

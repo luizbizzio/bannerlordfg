@@ -12,9 +12,9 @@ U = (ROOT / 'Module/BannerlordFG/UNINSTALL_WINDOWS.ps1').read_text()
 def body(text, start, end):
     return text.split(start, 1)[1].split(end, 1)[0]
 
-def test_official_nightly_20261217_pinned_to_verified_sha256():
-    assert 'internal const string Tag = "nightly-20261217"' in I
-    assert 'OptiScaler_v10.0.0-pre1_20261217_ce7aba6e.7z' in I
+def test_official_nightly_20261219_pinned_to_verified_sha256():
+    assert 'internal const string Tag = "nightly-20261219"' in I
+    assert 'OptiScaler_v10.0.0-pre1_20261219_b5b4ec1c.7z' in I
     assert '6cd5704b47ff883666df7fec80ce55d113ecc1097a1db5caa3a1058bc007c2d0' in I
     assert 'pkg.Sha256.Equals(PinnedSha256' in I
 
@@ -85,7 +85,11 @@ def test_no_native_binaries_bundled_and_version_metadata_retained():
                 'SharpCompress.dll', 'Microsoft.Bcl.AsyncInterfaces.dll',
                 'System.Buffers.dll', 'System.Memory.dll', 'System.Numerics.Vectors.dll',
                 'System.Runtime.CompilerServices.Unsafe.dll',
-                'System.Text.Encoding.CodePages.dll', 'System.Threading.Tasks.Extensions.dll'}
+                'System.Text.Encoding.CodePages.dll', 'System.Threading.Tasks.Extensions.dll',
+                'OptiScaler.dll'}
     assert {file.name for file in folder.rglob('*.dll')} == expected
+    # The only native binary is the patched OptiScaler, kept apart from the managed runtime.
+    assert [p.relative_to(folder).as_posix() for p in folder.rglob('OptiScaler.dll')] == [
+        'bin/Win64_Shipping_Client/OptiScalerLive/OptiScaler.dll']
     assert not list(folder.rglob('*.exe'))
     assert f'v{VERSION}' in (folder / 'SubModule.xml').read_text()

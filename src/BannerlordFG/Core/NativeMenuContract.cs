@@ -14,7 +14,6 @@ namespace BannerlordFG.Core
         public const string GroupId = "bannerlordfg.frame_generation";
         public static readonly string[] Settings = {
             "Frame Generation", "Multiplier", "Show FPS Counter", "OptiScaler" };
-        public static readonly int[] AllowedMultipliers = { 2 };
         public const string NativeUpscalerManagedCaption = "Managed by BannerlordFG";
         public const string NativeVideoLimiterManagedCaption = "Managed by BannerlordFG";
         // Compatibility-only conversion. The player's vanilla limiter is the

@@ -1,10 +1,10 @@
-BannerlordFG v1.1.4 - Recovery guide
+BannerlordFG v1.2.0 - Recovery guide
 ====================================
 
-AUTOMATIC RECOVERY (CURRENT PIN: nightly-20261217)
+AUTOMATIC RECOVERY (CURRENT PIN: nightly-20261219)
 When you click Install, an INCOMPLETE installation from a recognized
-BannerlordFG OptiScaler release (20260926, 20261016, 20261106, 20261109, 20261112 or
-20261116) can be recovered
+BannerlordFG OptiScaler release (20260926, 20261016, 20261106, 20261109, 20261112,
+20261116 or 20261217) can be recovered
 automatically after Bannerlord closes. The helper verifies the old manifest,
 checks owned file hashes, saves a copy of the manifest and any changed managed
 INI files, then installs the current pinned release. You do not need to run

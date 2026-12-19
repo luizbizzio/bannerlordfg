@@ -38,10 +38,48 @@ namespace BannerlordFG.Core
                 }
                 s.LastCompatibleDlss = dlss;
             }
+            if (dlss >= 3.5f && FgFsrQualityData.NativeListMatches())
+                dlss = 1f; // Ultra Performance is not offered with FG; use Performance.
             NativeOptions.SetConfig(Dlss, dlss);
+            ForceFullResolution(s);
             NativeOptions.ApplyConfigChanges(false);
             // Render pipeline/upscaler changes may require restart; do not claim live FG state.
             return true;
+        }
+
+        // The FSR 3.1 row sets the render resolution while FG is on, and the menu hides the game's own scaling
+        // rows. A scale below 100% or dynamic resolution left from before would still lower it unseen.
+        private static float FullResolutionScale()
+        {
+            var scale = new NativeNumericOptionData(NativeOptions.NativeOptionsType.ResolutionScale);
+            return Math.Max(scale.GetMinValue(), Math.Min(scale.GetMaxValue(), 100f));
+        }
+
+        // The first change saves the player's value for RestoreOriginal.
+        // Returns true when a value changed; the caller applies the change.
+        private static bool ForceFullResolution(FgSettings s)
+        {
+            bool changed = false;
+            try
+            {
+                float full = FullResolutionScale();
+                float current = NativeOptions.GetConfig(NativeOptions.NativeOptionsType.ResolutionScale);
+                if (Math.Abs(current - full) > 0.01f)
+                {
+                    if (!s.SavedResolutionScale.HasValue) s.SavedResolutionScale = current;
+                    NativeOptions.SetConfig(NativeOptions.NativeOptionsType.ResolutionScale, full);
+                    changed = true;
+                }
+                float dynamic = NativeOptions.GetConfig(NativeOptions.NativeOptionsType.DynamicResolution);
+                if (dynamic > 0.01f)
+                {
+                    if (!s.SavedDynamicResolution.HasValue) s.SavedDynamicResolution = dynamic;
+                    NativeOptions.SetConfig(NativeOptions.NativeOptionsType.DynamicResolution, 0f);
+                    changed = true;
+                }
+            }
+            catch { /* Unknown option ABI: leave the game's values as they are. */ }
+            return changed;
         }
         private static bool TryFindQualityPreset(out float index)
         {
@@ -97,12 +135,20 @@ namespace BannerlordFG.Core
         {
             // Caller checks the backend's ACTUAL launch-time state. The
             // preference may already be disabled pending a restart.
+            bool apply = false;
+            if (CurrentDlss >= 3.5f && FgFsrQualityData.NativeListMatches())
+            {
+                NativeOptions.SetConfig(Dlss, 1f); // Ultra Performance is not offered with FG.
+                apply = true;
+            }
             if (CurrentDlss > 0) s.LastCompatibleDlss = CurrentDlss;
             else if (s.LastCompatibleDlss.HasValue)
             {
                 NativeOptions.SetConfig(Dlss, s.LastCompatibleDlss.Value);
-                NativeOptions.ApplyConfigChanges(false);
+                apply = true;
             }
+            if (ForceFullResolution(s)) apply = true;
+            if (apply) NativeOptions.ApplyConfigChanges(false);
         }
         // One-time repair for v0.3.0, which incorrectly forced the vanilla
         // frame limiter to 60. A player who changed it afterwards is left alone.
@@ -145,8 +191,26 @@ namespace BannerlordFG.Core
                 NativeOptions.SetConfig(Limit, s.SavedGameFps.Value);
                 changes = true;
             }
+            try
+            {
+                // Only undo what FG set: a value the player changed after turning FG off stays.
+                if (s.SavedResolutionScale.HasValue && Math.Abs(
+                    NativeOptions.GetConfig(NativeOptions.NativeOptionsType.ResolutionScale) - FullResolutionScale()) < 0.01f)
+                {
+                    NativeOptions.SetConfig(NativeOptions.NativeOptionsType.ResolutionScale, s.SavedResolutionScale.Value);
+                    changes = true;
+                }
+                if (s.SavedDynamicResolution.HasValue &&
+                    NativeOptions.GetConfig(NativeOptions.NativeOptionsType.DynamicResolution) <= 0.01f)
+                {
+                    NativeOptions.SetConfig(NativeOptions.NativeOptionsType.DynamicResolution, s.SavedDynamicResolution.Value);
+                    changes = true;
+                }
+            }
+            catch { /* Unknown option ABI: keep 100% and fixed resolution. */ }
             if (changes) NativeOptions.ApplyConfigChanges(false);
             s.SavedGameDlss = null; s.SavedGameFps = null;
+            s.SavedResolutionScale = null; s.SavedDynamicResolution = null;
         }
         public void RestoreExplicitBaseLimit(FgSettings s)
         {

@@ -6,7 +6,12 @@ namespace BannerlordFG.Core
     internal enum NativeMenuRow
     {
         FrameGeneration,
+        Multiplier,
+        UpscalingQuality,
+        Sharpening,
+        SharpnessStrength,
         FpsCounter,
+        Version,
         ExportDiagnostics,
         Install,
         Repair,
@@ -23,8 +28,13 @@ namespace BannerlordFG.Core
             if (installed)
             {
                 rows.Add(NativeMenuRow.FrameGeneration);
+                rows.Add(NativeMenuRow.Multiplier);
+                rows.Add(NativeMenuRow.UpscalingQuality);
+                rows.Add(NativeMenuRow.Sharpening);
+                rows.Add(NativeMenuRow.SharpnessStrength);
                 rows.Add(NativeMenuRow.FpsCounter);
             }
+            rows.Add(NativeMenuRow.Version);
             rows.Add(installed ? NativeMenuRow.Uninstall :
                 repairNeeded ? NativeMenuRow.Repair : NativeMenuRow.Install);
             rows.Add(NativeMenuRow.ExportDiagnostics);

@@ -24,7 +24,7 @@ def test_local_build_dependencies_are_known_and_not_game_binaries():
     dependency = ROOT / "deps/Harmony/0Harmony.dll"
     module_harmony = ROOT / "Module/BannerlordFG/bin/Win64_Shipping_Client/0Harmony.dll"
     assert {p.relative_to(ROOT).as_posix() for p in (ROOT / "deps").rglob("*.dll")} == {
-        "deps/Harmony/0Harmony.dll"}
+        "deps/Harmony/0Harmony.dll", "deps/OptiScalerLive/OptiScaler.dll"}
     assert dependency.read_bytes() == module_harmony.read_bytes()
     assert not list((ROOT / "src").rglob("*.exe"))
     assert not list((ROOT / "Module/BannerlordFG").rglob("*.exe"))

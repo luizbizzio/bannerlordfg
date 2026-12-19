@@ -26,5 +26,5 @@ def test_local_runtime_libraries_are_preloaded_without_resolver_callbacks():
 
 def test_no_new_external_executables():
     assert 'BannerlordFG.Maintenance.dll' in HELPER
-    assert 'powershell.exe -NoLogo -NoProfile -NonInteractive' in HELPER
+    assert '"%BFG_POWERSHELL%" -NoLogo -NoProfile -NonInteractive' in HELPER
     assert 'tar.exe' not in HELPER.lower()

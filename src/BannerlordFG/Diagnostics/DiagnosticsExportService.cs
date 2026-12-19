@@ -228,6 +228,18 @@ namespace BannerlordFG.Diagnostics
                 Path.Combine(gameBin, "OptiScaler", "OptiScaler.log"));
             yield return new KeyValuePair<string, string>("logs/ReShade.log",
                 Path.Combine(gameBin, "ReShade.log"));
+            // MFG Unlocker writes RTXMFG-<process>-<hash>.log (+ .previous*.log), a status file and its settings.
+            string[] mfg;
+            try
+            {
+                mfg = Directory.Exists(gameBin) ? Directory.GetFiles(gameBin, "RTXMFG-*")
+                    .Where(path => path.EndsWith(".log", StringComparison.OrdinalIgnoreCase) ||
+                        path.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+                    .OrderByDescending(File.GetLastWriteTimeUtc).Take(6).ToArray() : new string[0];
+            }
+            catch (Exception) { mfg = new string[0]; }
+            foreach (string path in mfg)
+                yield return new KeyValuePair<string, string>("logs/MFGUnlocker/" + Path.GetFileName(path), path);
         }
 
         private static string ReadRedactedLog(string path, List<string> warnings, string entry)

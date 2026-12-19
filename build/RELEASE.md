@@ -13,7 +13,7 @@ Use the Actions page to download a package for testing on a real game installati
 Run this from the repository root to update all version fields:
 
 ```powershell
-.\build\Sync-Version.ps1 -Version 1.1.5
+.\build\Sync-Version.ps1 -Version 1.2.0
 .\build\Sync-Version.ps1 -Check
 ```
 
@@ -27,13 +27,24 @@ msbuild src\BannerlordFG.Setup\BannerlordFG.Setup.csproj /t:Restore /p:RestoreLo
 
 Review and commit the updated lock with the dependency change. Normal builds fail rather than silently changing the restored packages.
 
+### Updating OptiScaler
+
+The mod ships one patched file, `OptiScalerLive/OptiScaler.dll`, built from the same commit as the official nightly it downloads. To move to a new nightly, change all of these together:
+
+1. `Tag`, `AssetName` and `PinnedSha256` in `src/BannerlordFG.Setup/OptiInstaller.cs`. Keep the old pair as a historical tag so older installs still uninstall and recover.
+2. `PatchedOptiScalerCommit` there, and `optiscalerLive.nightly` and `optiscalerLive.commit` in `build/dependencies.json`, to the nightly's upstream commit.
+3. Run `build\Build-OptiScaler.ps1 -Force`. If `git apply --check` fails, rebase `patches/optiscaler/*.patch` on the new commit (the files stay LF).
+4. Test in the game: change the multiplier and the sharpening with XeFG running, and look for `Live control:` lines in `OptiScaler.log`.
+
+MFG Unlocker is pinned by URL and two SHA-256 values in the same file. A new release needs all three updated, then the same in-game test.
+
 ## Publish a release
 
 ### Option 1: Create the release on GitHub
 
 1. Merge the changes into main and wait for CI to pass.
 2. Download the CI artifact and test it in Bannerlord.
-3. Go to Releases, select Draft a new release, and create a tag matching VERSION (for example, v1.1.5). Select main or the tested commit on main as the target.
+3. Go to Releases, select Draft a new release, and create a tag matching VERSION (for example, v1.2.0). Select main or the tested commit on main as the target.
 4. Write your release notes and publish the release. GitHub Actions will build, test, attest and attach only the ZIP to your release. Do not upload a separate ZIP with the same name.
 5. Wait for the Actions run to pass, then download and test the actual release ZIP. Use that same ZIP for Nexus Mods.
 
@@ -45,8 +56,8 @@ The release is public before the assets are ready. Saving a draft without publis
 2. Create and push a tag matching VERSION, such as:
 
    ```sh
-   git tag -a v1.1.5 -m "BannerlordFG v1.1.5"
-   git push origin v1.1.5
+   git tag -a v1.2.0 -m "BannerlordFG v1.2.0"
+   git push origin v1.2.0
    ```
 
 3. The tag build validates the version, checks that the commit is on main, tests the package, creates an attestation, and creates a **draft** release if no release exists.
@@ -60,7 +71,7 @@ The release contains only the mod ZIP. The checksum and signed build-info.json a
 
 ```bash
 repo=luizbizzio/bannerlordfg
-tag=v1.1.4
+tag=v1.2.0
 commit=$(gh api "repos/$repo/commits/refs/tags/$tag" --jq .sha)
 gh attestation verify "BannerlordFG-$tag.zip" --repo "$repo" --source-ref "refs/tags/$tag" --source-digest "$commit" --signer-workflow "$repo/.github/workflows/build.yml"
 ```

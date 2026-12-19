@@ -13,13 +13,12 @@ def test_version_100_everywhere_that_is_a_release_identifier():
     assert 'SUCCESS: BannerlordFG v%MOD_VERSION% compiled and installed.' in source('BUILD_WINDOWS.cmd')
 
 
-def test_title_and_fixed_multiplier_description():
+def test_title_and_multiplier_description():
     ui = source('src/BannerlordFG/Core/NativePerformancePatch.cs')
     assert 'Frame Generation | Multiplier' not in ui
     assert ui.count('new TextObject("{=BFGFrameGeneration}Frame Generation")') >= 2
-    assert 'Fixed at 2x.' in ui
-    assert 'IdMultiplier' not in ui
-    assert 'new FgMultiplierData' not in ui
+    assert 'Applies immediately while XeFG runs; otherwise the next time Bannerlord starts.' in ui
+    assert 'case NativeMenuRow.Multiplier:' in ui
 
 
 def test_requires_upscaler_and_none_hidden_from_visual_only_native_option():
@@ -63,14 +62,18 @@ def test_live_fg_requires_initialized_backend_and_two_internal_keys():
     assert 'next-launch state; restart' not in ui
 
 
-def test_fsr31_default_and_no_rcas_sharpness_override():
+def test_fsr31_default_and_sharpening_starts_off():
     profile = source('src/BannerlordFG/Core/OptiProfile.cs')
     install = source('src/BannerlordFG.Setup/OptiInstaller.cs')
     assert '"Dx11Upscaler", "fsr31"' in profile
-    assert '"CAS", "Enabled", "false"' in profile
-    assert '"OverrideSharpness", "false"' in profile
+    assert 'OptionalPut(text, "CAS", "Enabled", on ? "true" : "false")' in profile
     assert '"Dx11Upscaler", "fsr31"' in install
-    assert '"CAS", "Enabled", "false"' in install
+    # Fresh installs: sharpening Off (overridden to 0) and Frame Generation at 2x.
+    assert 'OptionalPatchIni(text, "CAS", "Enabled", "false")' in install
+    assert 'OptionalPatchIni(text, "Sharpness", "OverrideSharpness", "true")' in install
+    assert 'OptionalPatchIni(text, "Sharpness", "Sharpness", "0.00")' in install
+    assert 'PatchIni(text, "XeFG", "InterpolationCount", "1")' in install
+    assert 'startMfgAt3X' not in install
 
 
 def test_disabling_fg_does_not_switch_upscaler_off_mid_session():

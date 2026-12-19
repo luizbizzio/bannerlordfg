@@ -509,8 +509,10 @@ namespace BannerlordFG
                 return "Download complete. Verifying the official SHA-256 checksum..." + footer;
             if (parts[0] == "extracting")
                 return "Download verified. Preparing OptiScaler files before closing the game..." + footer;
+            if (parts[0] == "plugin")
+                return "Downloading and verifying MFG Unlocker..." + footer;
             if (parts[0] == "verified")
-                return "OptiScaler downloaded and verified. Closing the game safely..." + footer;
+                return "Downloads verified. Closing the game safely..." + footer;
             if (parts[0] != "downloading")
                 return "Preparing OptiScaler..." + footer;
             if (percent >= 0)
@@ -846,8 +848,8 @@ namespace BannerlordFG
                     InformationManager.ShowInquiry(new InquiryData(
                         repair ? "Repair OptiScaler" : "Install OptiScaler",
                         repair
-                            ? "Save your campaign before continuing. Bannerlord will verify the incomplete installation, download the pinned OptiScaler release, then close and repair managed files. Unknown files stay untouched. Reopen the game yourself. Continue?"
-                            : "Save your campaign before continuing. Bannerlord will download OptiScaler, close after verification, and finish installing. You must open the game again yourself. Continue?",
+                            ? "Save your campaign before continuing. Bannerlord will verify the incomplete installation, download OptiScaler and MFG Unlocker, then close and repair managed files. Unknown files stay untouched. Reopen the game yourself. Continue?"
+                            : "Save your campaign before continuing. Bannerlord will download OptiScaler and MFG Unlocker, close after verification, and finish installing. You must open the game again yourself. Continue?",
                         true, true, repair ? "Repair and close" : "Install and close", "Cancel",
                         () => { _autoRestartInstallApproved = true; _beginApprovedInstallOnNextTick = true; },
                         () => { _autoRestartInstallApproved = false; Log("Player cancelled OptiScaler install and shutdown."); }),

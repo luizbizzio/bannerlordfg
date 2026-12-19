@@ -189,6 +189,9 @@ namespace BannerlordFG.Setup
                     case "--uninstall-closed-game":
                         AutoFirstRun.RunManualUninstall(gameBin);
                         return 0;
+                    case "--install-mfg-closed-game":
+                        AutoFirstRun.RunManualMfgInstall(gameBin, Environment.GetEnvironmentVariable("BFG_MFG_GPU"));
+                        return 0;
                     case "--configure-live-controls-closed-game":
                         OptiInstaller.ConfigureExistingManagedLiveControls(gameBin, AutoFirstRun.Log);
                         return 0;

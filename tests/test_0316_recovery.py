@@ -49,7 +49,7 @@ def test_recovery_does_not_force_delete_unknown_dlls():
     assert 'preflight-' in CMD
 
 def test_fsr31_selected_for_nvidia_in_unattended_installer():
-    assert 'gpu != "NVIDIA"' not in AUTO
+    assert 'InstallAsync(gameBin, gpu, true' in AUTO
     assert AUTO.count('true /* FSR 3.1 for every GPU including NVIDIA */') == 2
 
 def test_manifest_removal_requires_all_owned_files_gone():

@@ -27,12 +27,23 @@ namespace BannerlordFG.Core
         private const string IdInstall = "BannerlordFG.Install";
         private const string IdToggle = "BannerlordFG.Toggle";
         private const string IdUninstall = "BannerlordFG.Uninstall";
+        private const string IdVersion = "BannerlordFG.Version";
         private const string IdExport = "BannerlordFG.ExportDiagnostics";
         private const string IdFpsCounter = "BannerlordFG.ShowFps";
+        private const string IdMultiplier = "BannerlordFG.Multiplier";
+        private const string IdSharpening = "BannerlordFG.Sharpening";
+        private const string IdFsrQuality = "BannerlordFG.FsrQuality";
+        private const string IdSharpnessStrength = "BannerlordFG.SharpnessStrength";
 
         private static NativePerformancePatch _active;
         [ThreadStatic] private static bool _attaching;
         [ThreadStatic] private static bool _replacingQuality;
+        private int _scalingHideCount;
+        // NumericOptionDataVM.GetValueAsString casts every non-native option's ID to ManagedOptionsType,
+        // which throws for our string IDs and crashes the Options screen. The Sharpness slider is only
+        // created once the prefix that formats our values is installed.
+        private static bool _numericTextPatched;
+        private static PropertyInfo _numericOptionValue;
 
         private readonly FgController _controller;
         private readonly Func<bool> _isInstalled;
@@ -182,6 +193,19 @@ namespace BannerlordFG.Core
                             typeof(NativePerformancePatch), nameof(NativeRowEnabledPostfix)));
                     }
                     catch (Exception ex) { log("Optional native row lock unavailable: " + ex.Message); }
+                try
+                {
+                    var numericVm = typeof(GenericOptionDataVM).Assembly.GetType(
+                        "TaleWorlds.MountAndBlade.ViewModelCollection.GameOptions.NumericOptionDataVM", true);
+                    var numericText = AccessTools.Method(numericVm, "GetValueAsString", Type.EmptyTypes);
+                    _numericOptionValue = AccessTools.Property(numericVm, "OptionValue");
+                    if (numericText == null || _numericOptionValue == null)
+                        throw new MissingMethodException("NumericOptionDataVM.GetValueAsString/OptionValue");
+                    instance._harmony.Patch(numericText, prefix: new HarmonyMethod(
+                        typeof(NativePerformancePatch), nameof(NumericValueTextPrefix)));
+                    _numericTextPatched = true;
+                }
+                catch (Exception ex) { log("Sharpness slider hidden; numeric value text hook unavailable: " + ex.Message); }
                 instance._harmony.Patch(getConfig,
                     prefix: new HarmonyMethod(typeof(NativePerformancePatch), nameof(GetConfigPrefix)));
                 instance._harmony.Patch(setConfig,
@@ -194,7 +218,7 @@ namespace BannerlordFG.Core
                     postfix: new HarmonyMethod(typeof(NativePerformancePatch), nameof(PerformanceGetterPostfix)));
                 instance._harmony.Patch(vmRefresh,
                     postfix: new HarmonyMethod(typeof(NativePerformancePatch), nameof(OptionsRefreshPostfix)));
-                log("Harmony native Performance installed: Off/On FG, fixed 2x and diagnostics export. Native limiter preserved.");
+                log("Harmony native Performance installed: Off/On FG and diagnostics export. Native limiter preserved.");
                 return true;
             }
             catch (Exception ex)
@@ -311,11 +335,14 @@ namespace BannerlordFG.Core
                 foreach (var row in group.Options)
                 {
                     string id = row?.GetOptionData()?.GetOptionType() as string;
-                    if (id != IdFpsCounter && id != IdToggle) continue;
+                    if (id != IdFpsCounter && id != IdToggle && id != IdMultiplier && id != IdFsrQuality &&
+                        id != IdSharpening && id != IdSharpnessStrength) continue;
                     try
                     {
                         AccessTools.Method(row.GetType(), "RefreshValues", Type.EmptyTypes)?
                             .Invoke(row, null);
+                        // Multiplier follows Frame Generation, the Sharpness slider follows Sharpening.
+                        row.UpdateEnableState();
                     }
                     catch (Exception ex) { Error("selection refresh failed", ex); }
                 }
@@ -353,15 +380,41 @@ namespace BannerlordFG.Core
                 var blankGroup = new OptionGroup(title, Enumerable.Empty<IOptionData>());
                 p._ourNames.GetValue(title, _ => new Marker());
                 p._providerGroups.GetValue(blankGroup, _ => new Marker());
-                int insert = FindScalingIndex(groups) + 1;
+                int scaling = FindScalingIndex(groups);
+                int insert = scaling + 1;
                 if (insert <= 0) insert = groups.Count;
                 groups.Insert(insert, blankGroup);
+                if (scaling >= 0 && p.ManagesScaling()) p.HideScalingRows(groups, scaling);
                 __result = groups;
                 if (++p._providerHitCount <= 4)
                     p._log("FG provider inserted an EMPTY group before OptionsVM creation at index " +
                         insert + " (total=" + groups.Count + ").");
             }
             catch (Exception ex) { p.Error("provider insertion failed", ex); }
+        }
+
+        // While FG is on, the FSR 3.1 row in our group replaces the vanilla DLSS row, and the game's resolution
+        // scale and dynamic resolution are forced to 100% and off (GameGraphicsBridge), so their rows go too.
+        // Only the VM's copy of the list changes; the game's options and saved values are untouched.
+        private static readonly NativeOptions.NativeOptionsType[] HiddenScalingTypes = {
+            NativeOptions.NativeOptionsType.DLSS, NativeOptions.NativeOptionsType.ResolutionScale,
+            NativeOptions.NativeOptionsType.DynamicResolution, NativeOptions.NativeOptionsType.DynamicResolutionTarget };
+
+        private bool ManagesScaling() =>
+            _isInstalled() && _controller.NativeDlssManaged && FgFsrQualityData.NativeListMatches();
+
+        private void HideScalingRows(List<OptionGroup> groups, int index)
+        {
+            OptionGroup group = groups[index];
+            if (group?.Options == null) return;
+            var kept = group.Options.Where(option => !(option?.GetOptionType() is NativeOptions.NativeOptionsType type &&
+                HiddenScalingTypes.Contains(type))).ToList();
+            if (kept.Count == group.Options.Count()) return;
+            if (kept.Count == 0) groups.RemoveAt(index);
+            else groups[index] = new OptionGroup(group.GroupName, kept);
+            if (++_scalingHideCount <= 4)
+                _log("Native Resolution Scaling rows hidden while BannerlordFG manages FSR 3.1 (" +
+                    (kept.Count == 0 ? "group removed" : kept.Count + " other rows kept") + ").");
         }
 
         private static int FindScalingIndex(IEnumerable<OptionGroup> source)
@@ -443,7 +496,7 @@ namespace BannerlordFG.Core
                     var adapter = new FgUpscalingQualityData(original, _controller, _isInstalled, _log);
                     var row = CreateChoice(vm, adapter,
                         "{=BFGUpscalerQuality}NVIDIA DLSS / FSR Quality",
-                        "{=BFGUpscalerNoNone}Frame Generation requires DLSS or FSR. None is unavailable while FG is active.");
+                        "{=BFGUpscalerNoNone}Frame Generation requires DLSS or FSR. \"None\" is unavailable while FG is active.");
                     rows.RemoveAt(i);
                     rows.Insert(i, row);
                     _log("Native upscaling VM hides None while FG is active; original native selection data preserved.");
@@ -463,7 +516,22 @@ namespace BannerlordFG.Core
                 rows = new MBBindingList<GenericOptionDataVM>();
                 group.Options = rows;
             }
-            if (rows.Count != 0) return;
+            if (rows.Count != 0)
+            {
+                for (int i = 0; i < rows.Count; i++)
+                {
+                    if (!(rows[i]?.GetOptionData() is FgMultiplierData multiplier)) continue;
+                    int maximum = _controller.MaximumMultiplier;
+                    if (maximum != multiplier.Maximum)
+                    {
+                        var updated = CreateMultiplierChoice(vm, maximum);
+                        rows.RemoveAt(i);
+                        rows.Insert(i, updated);
+                    }
+                    break;
+                }
+                return;
+            }
             bool installed = _isInstalled();
             foreach (NativeMenuRow kind in NativeMenuLayout.Rows(installed, _needsRepair()))
             {
@@ -474,7 +542,26 @@ namespace BannerlordFG.Core
                             new FgEnabledData(_controller, _isInstalled, _requestRestart,
                                 RefreshUpscalingLocks, _log),
                             "{=BFGToggleName}Frame Generation",
-                            "{=BFGToggleDesc}Fixed at 2x. Frame Generation requires DLSS or FSR upscaling. OptiScaler must initialize once; after that, switch FG live without restarting. The selector shows the last requested state; runtime activity is not directly verified."));
+                            "{=BFGToggleDesc}Frame Generation requires DLSS or FSR upscaling. Once OptiScaler initializes, switch FG on or off live. The selector shows the last requested state; runtime activity is not directly verified."));
+                        break;
+                    case NativeMenuRow.Multiplier:
+                        rows.Add(CreateMultiplierChoice(vm, _controller.MaximumMultiplier));
+                        break;
+                    case NativeMenuRow.UpscalingQuality:
+                        rows.Add(CreateChoice(vm, new FgFsrQualityData(_controller, _isInstalled, _log),
+                            "{=BFGFsrQuality}FSR 3.1",
+                            "{=BFGFsrQualityDesc}Render resolution that FSR 3.1 upscales from. Quality is the sharpest, Performance the fastest. Applies immediately."));
+                        break;
+                    case NativeMenuRow.Sharpening:
+                        rows.Add(CreateChoice(vm, new FgSharpeningData(_controller, _isInstalled, _log),
+                            "{=BFGSharpening}Sharpening",
+                            "{=BFGSharpeningDesc}Sharpening after the upscaler. Depth Aware (RCAS) avoids halos around silhouettes; Depth Aware (DAS) follows edge direction with fewer artifacts but costs more; Neural (BaBa) only sharpens brightness and skips aliased edges. Applies immediately."));
+                        break;
+                    case NativeMenuRow.SharpnessStrength:
+                        if (!_numericTextPatched) break;
+                        rows.Add(CreateSlider(vm, new FgSharpnessStrengthData(_controller, _isInstalled, _log),
+                            "{=BFGSharpness}Sharpness",
+                            "{=BFGSharpnessDesc}Strength of the selected sharpening, from 0 to 100."));
                         break;
                     case NativeMenuRow.FpsCounter:
                         // The game's separate native FPS display is untouched.
@@ -485,6 +572,16 @@ namespace BannerlordFG.Core
                                 "{=BFGShowFpsDesc}Show or hide OptiScaler post-FG FPS. Independent game, driver and Steam FPS counters are not controlled here."));
                         }
                         catch (Exception ex) { Error("OptiScaler FPS counter row unavailable", ex); }
+                        break;
+                    case NativeMenuRow.Version:
+                        // A button like Uninstall, enabled so the caption stays readable; clicking does nothing.
+                        try
+                        {
+                            rows.Add(CreateAction(vm, IdVersion, () => { },
+                                "{=BFGVersion}BannerlordFG Version", FgVersion.Text,
+                                "{=BFGVersionDesc}The BannerlordFG version running now. Include it when you report a problem."));
+                        }
+                        catch (Exception ex) { Error("Version row unavailable", ex); }
                         break;
                     case NativeMenuRow.ExportDiagnostics:
                         rows.Add(CreateAction(vm, IdExport, _exportDiagnostics,
@@ -514,6 +611,13 @@ namespace BannerlordFG.Core
                     " (installed=" + installed + ", rowCount=" + rows.Count + ").");
         }
 
+        private GenericOptionDataVM CreateMultiplierChoice(OptionsVM vm, int maximum)
+        {
+            return CreateChoice(vm, new FgMultiplierData(_controller, _isInstalled, _log, maximum),
+                "{=BFGMultiplier}Multiplier",
+                "{=BFGMultiplierDesc}Number of frames shown per rendered frame. Applies immediately while XeFG runs; otherwise the next time Bannerlord starts.");
+        }
+
         private static GenericOptionDataVM CreateAction(OptionsVM vm, string id,
             Action callback, string caption, string label, string description)
         {
@@ -534,6 +638,18 @@ namespace BannerlordFG.Core
                 new TextObject(caption), new TextObject(description) });
         }
 
+        private static GenericOptionDataVM CreateSlider(OptionsVM vm, INumericOptionData data,
+            string caption, string description)
+        {
+            Type t = typeof(GenericOptionDataVM).Assembly.GetType(
+                "TaleWorlds.MountAndBlade.ViewModelCollection.GameOptions.NumericOptionDataVM", true);
+            var c = t.GetConstructor(new[] { typeof(OptionsVM), typeof(INumericOptionData),
+                typeof(TextObject), typeof(TextObject) });
+            if (c == null) throw new MissingMethodException("NumericOptionDataVM(OptionsVM,INumericOptionData,TextObject,TextObject)");
+            return (GenericOptionDataVM)c.Invoke(new object[] { vm, data,
+                new TextObject(caption), new TextObject(description) });
+        }
+
         // If vanilla recreates the row binding list on refresh, repopulate ours.
         private static void GroupRefreshPostfix(OptionGroupVM __instance)
         {
@@ -550,7 +666,6 @@ namespace BannerlordFG.Core
             {
                 // Keep the exact owner captured from the original constructor,
                 // rather than guessing private field names in TaleWorlds DLLs.
-                if (__instance.Options != null && __instance.Options.Count > 0) return;
                 if (p.TryGetOwner(__instance, out OptionsVM vm))
                     p.PopulateVisualRows(__instance, vm, "group refresh");
             }
@@ -738,6 +853,18 @@ namespace BannerlordFG.Core
             }
             catch (Exception ex) { p.Error("managed-option isolation failed", ex); return true; }
         }
+        private static bool NumericValueTextPrefix(GenericOptionDataVM __instance, ref string __result)
+        {
+            if (__instance == null || !IsOurOption(__instance.GetOptionData())) return true;
+            try
+            {
+                float value = Convert.ToSingle(_numericOptionValue.GetValue(__instance, null));
+                __result = ((int)Math.Round(value)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            }
+            catch { __result = string.Empty; }
+            return false;
+        }
+
         private static bool GetConfigPrefix(IOptionData __0, ref float __result)
         {
             if (!IsOurOption(__0)) return true;

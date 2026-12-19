@@ -46,9 +46,9 @@ class Live0312(unittest.TestCase):
         self.assertIn('OptiLiveHotkeys.RequestOverlayToggle(out message)', C)
         self.assertIn('OptiLiveHotkeys.cs', (ROOT/'src/BannerlordFG/BannerlordFG.csproj').read_text())
 
-    def test_multiplier_display_readonly_and_graphics_component_last(self):
-        self.assertIn('GetSelectableOptionsLimit() => 1',D)
-        self.assertIn('new ValueTuple<string, bool>("Only validated 2x is available.", true)',D)
+    def test_multiplier_uses_detected_limit_and_graphics_component_last(self):
+        self.assertIn('GetSelectableOptionsLimit() => Maximum - 1',D)
+        self.assertIn('Only 2x is confirmed.',D)
         self.assertNotIn('new FgUnlimitedData', N)
         self.assertLess(N.index('new FgShowFpsData'),N.index('rows.Add(CreateAction(vm, IdUninstall'))
         self.assertNotIn('MultiplierFallback',N)

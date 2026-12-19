@@ -67,7 +67,7 @@ internal static class UninstallSafetyHarness
 
     private static Fixture Create(string root, string name, string proxy,
         string foreignName = null, string tag = "nightly-20261116",
-        string archiveHash = ReleaseHash, bool withNotice = false)
+        string archiveHash = ReleaseHash, bool withNotice = false, bool withMfg = false)
     {
         var f = new Fixture();
         string home = Path.Combine(root, name);
@@ -109,6 +109,15 @@ internal static class UninstallSafetyHarness
                 { "relativePath", Notice }, { "sha256", Hash(notice) } } }).ToArray();
             post[Notice] = Hash(notice);
         }
+        if (withMfg)
+        {
+            string asi = Path.Combine(f.Bin, "OptiScaler", "plugins", "MFGUnlocker.asi");
+            Directory.CreateDirectory(Path.GetDirectoryName(asi));
+            File.WriteAllText(asi, "owned MFG Unlocker");
+            installed = installed.Concat(new object[] { new Dictionary<string, string> {
+                { "relativePath", "OptiScaler\\plugins\\MFGUnlocker.asi" }, { "sha256", Hash(asi) } } }).ToArray();
+            post["OptiScaler\\plugins\\MFGUnlocker.asi"] = Hash(asi);
+        }
         var manifest = new Dictionary<string, object> {
             { "gameBin", f.Bin }, { "tag", tag },
             { "archiveSha256", archiveHash }, { "stage", "complete" },
@@ -143,12 +152,101 @@ internal static class UninstallSafetyHarness
         return result;
     }
 
+    private static void AddDistributionFiles(Fixture f, params string[] relatives)
+    {
+        var json = new JavaScriptSerializer();
+        var manifest = (Dictionary<string, object>)json.DeserializeObject(File.ReadAllText(f.Manifest));
+        var installed = ((object[])manifest["installedFiles"]).ToList();
+        var final = (Dictionary<string, object>)manifest["postinstallFiles"];
+        foreach (string relative in relatives)
+        {
+            string path = Path.Combine(f.Bin, relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            File.WriteAllText(path, "upstream distribution file");
+            string hash = Hash(path);
+            installed.Add(new Dictionary<string, string> {
+                { "relativePath", relative }, { "sha256", hash } });
+            final[relative] = hash;
+        }
+        manifest["installedFiles"] = installed.ToArray();
+        if ((string)manifest["tag"] == "nightly-20261016")
+        {
+            manifest.Remove("proxyFileName");
+            manifest["movedDxgiSha256"] = manifest["movedProxySha256"];
+            manifest.Remove("movedProxySha256");
+        }
+        File.WriteAllText(f.Manifest, json.Serialize(manifest));
+    }
+
+    private static void LegacyDistributionTests(string root)
+    {
+        var releases = new Dictionary<string, string> {
+            { "nightly-20260926", "464e2ecc5dab477e940186959a7fdee64880f61c63f52ff0f516e5502bc74e94" },
+            { "nightly-20261016", "09149a5b17514a0594faf612467267c62ed8851dbc1dde0ade6763f1152e600f" },
+            { "nightly-20261106", "5b92e637cdead99c8d994360850407e93876f00b5f0776f2be39a1ee2caa5726" },
+            { "nightly-20261109", "e65cfc7092840cde79b24467bf0b3404bc358e56866478f46811eed06ffaa150" },
+            { "nightly-20261112", "c32932ca340ffd605325101077b072209514ed0f110dc8b7ab92486eec1a5d93" },
+            { "nightly-20261116", ReleaseHash }
+        };
+        string[] paths = { "setup_linux.sh", "setup_windows.bat", @"Licenses\DirectX_LICENSE.txt",
+            @"Licenses\FidelityFX_v2_LICENSE.md", @"Licenses\XeSS_LICENSE.txt" };
+        foreach (var release in releases)
+        {
+            var manual = Create(root, release.Key + "-manual", "dxgi.dll", "d3d11.dll",
+                release.Key, release.Value);
+            AddDistributionFiles(manual, paths);
+            string foreignLicense = Path.Combine(manual.Bin, "Licenses", "third-party.txt");
+            File.WriteAllText(foreignLicense, "third-party");
+            Uninstall(manual);
+            Check(!File.Exists(manual.Manifest) && !File.Exists(manual.Proxy) &&
+                paths.All(path => !File.Exists(Path.Combine(manual.Bin, path))) &&
+                File.Exists(manual.Foreign) && File.Exists(foreignLicense),
+                release.Key + " verified uninstall removes old distribution files only when owned");
+
+            var repair = Create(root, release.Key + "-repair", "dxgi.dll", "d3d11.dll",
+                release.Key, release.Value);
+            AddDistributionFiles(repair, paths);
+            File.Delete(repair.Ini);
+            InState(repair, () =>
+            {
+                object[] args = { repair.Bin, null };
+                Check((bool)Call("CanRecoverIncompleteInstall", args),
+                    release.Key + " passes automatic repair preflight: " + args[1]);
+                Call("RecoverIncompleteInstall", repair.Bin, repair.Log);
+            });
+            Check(!File.Exists(repair.Manifest) && !File.Exists(repair.Proxy) &&
+                !Directory.Exists(Path.Combine(repair.Bin, "Licenses")) &&
+                paths.All(path => !File.Exists(Path.Combine(repair.Bin, path))) && File.Exists(repair.Foreign),
+                release.Key + " automatic repair removes the previous installation");
+        }
+
+        var unknown = Create(root, "legacy-unknown-license", "dxgi.dll");
+        AddDistributionFiles(unknown, @"Licenses\third-party.txt");
+        Check(Fails(unknown) && File.Exists(unknown.Proxy) &&
+            File.Exists(Path.Combine(unknown.Bin, "Licenses", "third-party.txt")),
+            "A manifest cannot claim an arbitrary file under Licenses");
+
+        var modified = Create(root, "legacy-modified-script", "dxgi.dll");
+        AddDistributionFiles(modified, "setup_linux.sh");
+        string script = Path.Combine(modified.Bin, "setup_linux.sh");
+        File.WriteAllText(script, "changed by another owner");
+        Check(Fails(modified) && File.Exists(modified.Proxy) && File.Exists(script),
+            "An altered legacy script blocks removal");
+        var json = new JavaScriptSerializer();
+        var manifest = (Dictionary<string, object>)json.DeserializeObject(File.ReadAllText(modified.Manifest));
+        ((Dictionary<string, object>)manifest["postinstallFiles"])["setup_linux.sh"] = Hash(script);
+        File.WriteAllText(modified.Manifest, json.Serialize(manifest));
+        Check(Fails(modified) && File.Exists(modified.Manifest) && File.Exists(script),
+            "A legacy script's final record cannot override the original checksum");
+    }
+
     private static void LoggingInstallTests(string root)
     {
         string original = "[Upscalers]\r\nDx11Upscaler = auto\r\n" +
             "[FrameGen]\r\nEnabled = auto\r\nFGInput = Upscaler\r\nFGOutput = XeFG\r\nDebugView = auto\r\n" +
             "[XeFG]\r\nInterpolationCount = 0\r\nForceBorderless = false\r\n" +
-            "[Menu]\r\nOverlayMenu = false\r\nShowFps = false\r\nFpsOverlayType = 1\r\nDisableSplash = false\r\n" +
+            "[Menu]\r\nOverlayMenu = false\r\nShowFps = false\r\nFpsOverlayType = 1\r\n" +
+            "FpsOverlayUpdateInterval = auto\r\nDisableSplash = false\r\n" +
             "[Framerate]\r\nFramerateLimit = 120\r\n" +
             "[UpscaleRatio]\r\nUpscaleRatioOverrideEnabled = true\r\n" +
             "[QualityOverrides]\r\nQualityRatioOverrideEnabled = true\r\n" +
@@ -158,6 +256,8 @@ internal static class UninstallSafetyHarness
         File.WriteAllText(ini, original);
         Call("Configure", ini, true, (Action<string>)(_ => { }), false);
         string configured = File.ReadAllText(ini);
+        Check(configured.Contains("FpsOverlayUpdateInterval = 25\r\n"),
+            "New installations set the FPS overlay update interval to 25 ms");
         Check(configured.Contains("LogToFile = true\r\n") &&
             configured.Contains("LogLevel = 2\r\n") &&
             configured.Contains("SingleFile = true\r\n"),
@@ -188,6 +288,31 @@ internal static class UninstallSafetyHarness
             "Missing Log section is added without changing unrelated settings");
     }
 
+    private static void MfgUnlockerCleanupTests(string root)
+    {
+        string[] generated = { "RTXMFG-taleworlds_mountandblade_launcher-FA0569F2417BA696.log",
+            "RTXMFG-taleworlds_mountandblade_launcher-FA0569F2417BA696.previous.log",
+            "RTXMFG-Universal.status.json", "RTXMFG-Universal.json" };
+        string[] foreign = { "RTXMFG-notes.txt", "RTXMFG-Universal.backup.json", "MyRTXMFG-x.log" };
+        var owned = Create(root, "mfg-owned", "winmm.dll", null, "nightly-20261219",
+            "5de9662ed36ba40817214f67ac1383e1ed10b7b977516d24d2235786922b5718", false, true);
+        foreach (string name in generated.Concat(foreign)) File.WriteAllText(Path.Combine(owned.Bin, name), "x");
+        File.SetAttributes(Path.Combine(owned.Bin, generated[3]), FileAttributes.ReadOnly);
+        Uninstall(owned);
+        Check(!File.Exists(owned.Manifest) && !Directory.Exists(Path.Combine(owned.Bin, "OptiScaler")),
+            "Install with MFG Unlocker uninstalls completely");
+        Check(generated.All(name => !File.Exists(Path.Combine(owned.Bin, name))),
+            "Uninstall removes MFG Unlocker logs, status and settings");
+        Check(foreign.All(name => File.Exists(Path.Combine(owned.Bin, name))),
+            "Uninstall keeps files that only resemble MFG Unlocker output");
+        var without = Create(root, "mfg-absent", "winmm.dll", null, "nightly-20261219",
+            "5de9662ed36ba40817214f67ac1383e1ed10b7b977516d24d2235786922b5718");
+        File.WriteAllText(Path.Combine(without.Bin, generated[0]), "standalone MFG Unlocker");
+        Uninstall(without);
+        Check(File.Exists(Path.Combine(without.Bin, generated[0])),
+            "Uninstall of an install without MFG Unlocker keeps RTXMFG logs");
+    }
+
     private static void PinUpgradeTests(string root)
     {
         Check(!(bool)Call("IsRuntimePayloadFile", Notice) &&
@@ -195,19 +320,26 @@ internal static class UninstallSafetyHarness
             (bool)Call("IsRuntimePayloadFile", "OptiScaler\\libxell.dll") &&
             (bool)Call("IsRuntimePayloadFile", "OptiScaler.dll"),
             "Upstream extract notice and licences are not runtime payload");
-        var current = Create(root, "pin-20261217", "winmm.dll", null, "nightly-20261217",
-            "05fbbbf55aa8dc65725246da984630ff318c25083fb79634090add4b899975df");
-        Check(Complete(current), "Current nightly-20261217 manifest is recognized");
+        var current = Create(root, "pin-20261219", "winmm.dll", null, "nightly-20261219",
+            "5de9662ed36ba40817214f67ac1383e1ed10b7b977516d24d2235786922b5718");
+        Check(Complete(current), "Current nightly-20261219 manifest is recognized");
         Uninstall(current);
         Check(!File.Exists(current.Proxy) && !File.Exists(current.Manifest),
-            "Current nightly-20261217 install uninstalls");
+            "Current nightly-20261219 install uninstalls");
+        MfgUnlockerCleanupTests(root);
+        var prior = Create(root, "pin-20261217", "winmm.dll", null, "nightly-20261217",
+            "05fbbbf55aa8dc65725246da984630ff318c25083fb79634090add4b899975df");
+        Check(Complete(prior), "v1.1.4 nightly-20261217 manifest is recognized");
+        Uninstall(prior);
+        Check(!File.Exists(prior.Proxy) && !File.Exists(prior.Manifest),
+            "v1.1.4 nightly-20261217 install uninstalls");
         var previous = Create(root, "pin-20261116", "winmm.dll", "dxgi.dll", "nightly-20261116",
             "6cd5704b47ff883666df7fec80ce55d113ecc1097a1db5caa3a1058bc007c2d0");
         Check(Complete(previous), "Previous nightly-20261116 manifest is recognized after upgrade");
         Uninstall(previous);
         Check(!File.Exists(previous.Proxy) && !File.Exists(previous.Manifest) && File.Exists(previous.Foreign),
             "20261116 upgrade path uninstalls and keeps foreign ReShade dxgi.dll");
-        var forged = Create(root, "pin-unknown-hash", "winmm.dll", null, "nightly-20261217",
+        var forged = Create(root, "pin-unknown-hash", "winmm.dll", null, "nightly-20261219",
             "6cd5704b47ff883666df7fec80ce55d113ecc1097a1db5caa3a1058bc007c2d0");
         Check(!Complete(forged) && Fails(forged) && File.Exists(forged.Proxy),
             "Tag paired with another release's hash is rejected");
@@ -228,6 +360,7 @@ internal static class UninstallSafetyHarness
     {
         LoggingInstallTests(root);
         PinUpgradeTests(root);
+        LegacyDistributionTests(root);
         var winmm = Create(root, "winmm-reshade-d3d11", "winmm.dll", "d3d11.dll");
         Call("VerifiedRemovalPlan", winmm.Bin, winmm.Manifest);
         Check(Complete(winmm), "Complete fixture recognized before uninstall");

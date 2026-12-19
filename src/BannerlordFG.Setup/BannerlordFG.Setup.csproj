@@ -48,5 +48,26 @@
     <PackageReference Include="System.Numerics.Vectors" Version="4.6.0" />
     <PackageReference Include="System.Runtime.CompilerServices.Unsafe" Version="6.1.0" />
   </ItemGroup>
+  <!-- The BannerlordFG build of OptiScaler (build/Build-OptiScaler.ps1) is installed in place of the
+       official OptiScaler.dll. Its SHA-256 is compiled in, so the installer only accepts these exact bytes. -->
+  <PropertyGroup>
+    <PatchedOptiScalerDll>$(MSBuildThisFileDirectory)..\..\deps\OptiScalerLive\OptiScaler.dll</PatchedOptiScalerDll>
+  </PropertyGroup>
+  <Target Name="EmbedPatchedOptiScalerHash" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <PatchedOptiScalerSource>$(IntermediateOutputPath)PatchedOptiScaler.g.cs</PatchedOptiScalerSource>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(PatchedOptiScalerDll)')"
+           Text="Missing $(PatchedOptiScalerDll). Run build\Build-OptiScaler.ps1 first." />
+    <GetFileHash Files="$(PatchedOptiScalerDll)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="PatchedOptiScalerSha256" />
+    </GetFileHash>
+    <WriteLinesToFile File="$(PatchedOptiScalerSource)" Overwrite="true" WriteOnlyWhenDifferent="true"
+                      Lines="namespace BannerlordFG.Setup { internal static class PatchedOptiScaler { internal const string Sha256 = &quot;$(PatchedOptiScalerSha256.ToLowerInvariant())&quot;%3B } }" />
+    <ItemGroup>
+      <Compile Include="$(PatchedOptiScalerSource)" />
+      <FileWrites Include="$(PatchedOptiScalerSource)" />
+    </ItemGroup>
+  </Target>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>

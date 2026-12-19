@@ -11,9 +11,9 @@ def test_101_package_version():
 
 def test_101_pinned_optiscaler():
     code=(ROOT/'src/BannerlordFG.Setup/OptiInstaller.cs').read_text()
-    for expected in ('nightly-20261217',
-                     'OptiScaler_v10.0.0-pre1_20261217_ce7aba6e.7z',
-                     '05fbbbf55aa8dc65725246da984630ff318c25083fb79634090add4b899975df'):
+    for expected in ('nightly-20261219',
+                     'OptiScaler_v10.0.0-pre1_20261219_b5b4ec1c.7z',
+                     '5de9662ed36ba40817214f67ac1383e1ed10b7b977516d24d2235786922b5718'):
         assert expected in code
 
 def test_101_recovery_message():

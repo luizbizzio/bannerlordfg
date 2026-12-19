@@ -21,6 +21,7 @@ if /I "%BFG_OP%"=="--auto-first-run" goto :gamebin
 if /I "%BFG_OP%"=="--post-exit-uninstall" goto :gamebin
 if /I "%BFG_OP%"=="--post-exit-settings" goto :gamebin
 if /I "%BFG_OP%"=="--uninstall-closed-game" goto :gamebin
+if /I "%BFG_OP%"=="--install-mfg-closed-game" goto :gamebin
 if /I "%BFG_OP%"=="--configure-live-controls-closed-game" goto :gamebin
 set "BFG_FAILURE=Unsupported maintenance operation."
 goto :early_failure
@@ -29,6 +30,7 @@ if /I not "%~2"=="--gamebin" goto :arguments
 set "BFG_GAMEBIN=%~3"
 if not defined BFG_GAMEBIN goto :arguments
 if /I "%BFG_OP%"=="--uninstall-closed-game" goto :invoke
+if /I "%BFG_OP%"=="--install-mfg-closed-game" goto :invoke
 if /I "%BFG_OP%"=="--configure-live-controls-closed-game" goto :invoke
 if /I not "%~4"=="--wait-pid" goto :arguments
 set "BFG_PID=%~5"
@@ -55,14 +57,21 @@ if not exist "%BFG_MAINTENANCE%" (
   set "BFG_FAILURE=BannerlordFG.Maintenance.dll is missing from the mod folder. Reinstall the complete mod package."
   goto :early_failure
 )
+rem Always the 64-bit Windows PowerShell 5.1 that ships with Windows 10 and 11,
+rem by full path: a broken PATH or a 32-bit host must not change it. Started from
+rem PowerShell 7, it would inherit PowerShell 7 module paths; clear them so it
+rem rebuilds its own default list.
+set "BFG_POWERSHELL=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
+if not exist "%BFG_POWERSHELL%" set "BFG_POWERSHELL=powershell.exe"
+set "PSModulePath="
 set "BFG_HOST_OUTPUT=%TEMP%\BannerlordFG-host-%RANDOM%-%RANDOM%-%RANDOM%.tmp"
-powershell.exe -NoLogo -NoProfile -NonInteractive -Command "$ErrorActionPreference='Stop'; try { [Console]::Out.WriteLine('PowerShell maintenance host started'); $folder=[IO.Path]::GetDirectoryName($env:BFG_MAINTENANCE); $known=@('System.Runtime.CompilerServices.Unsafe','System.Buffers','System.Memory','System.Numerics.Vectors','System.Threading.Tasks.Extensions','Microsoft.Bcl.AsyncInterfaces','System.Text.Encoding.CodePages','SharpCompress'); foreach($name in $known){ $path=[IO.Path]::Combine($folder,($name+'.dll')); if(-not [IO.File]::Exists($path)){throw ('Missing local runtime DLL: '+$path)}; $identity=[Reflection.AssemblyName]::GetAssemblyName($path); if($identity.Name -ne $name){throw ('Unexpected assembly name in '+$path)}; if($name -eq 'System.Threading.Tasks.Extensions' -and $identity.Version.ToString() -ne '4.2.0.1'){throw ('Expected System.Threading.Tasks.Extensions assembly 4.2.0.1; found '+$identity.FullName+'. Check NuGet restore/package pin.')} ; $asm=[Reflection.Assembly]::LoadFrom($path); if($asm.FullName -ne $identity.FullName){throw ('CLR loaded different local assembly: expected '+$identity.FullName+'; got '+$asm.FullName)}; if($env:BFG_OP -eq '--verify-runtime'){[Console]::Out.WriteLine('Runtime DLL identity OK: '+$asm.FullName)} }; [void][System.Reflection.Assembly]::LoadFrom($env:BFG_MAINTENANCE); [BannerlordFG.Setup.MaintenanceEntry]::RegisterLocalAssemblyBindings(); if($env:BFG_OP -eq '--verify-runtime'){ [void][BannerlordFG.Setup.MaintenanceEntry].GetMethods(); [BannerlordFG.Setup.MaintenanceEntry]::VerifyRuntimeAssemblies(); [BannerlordFG.Setup.MaintenanceEntry]::VerifyRuntimeExtraction(); [Console]::Out.WriteLine('Runtime LZMA2 7z extraction verified.'); [Console]::Out.WriteLine('Maintenance dependencies verified.'); exit 0 }; [Console]::Out.WriteLine('Maintenance DLL loaded'); $result=[BannerlordFG.Setup.MaintenanceEntry]::Run($env:BFG_OP,$env:BFG_GAMEBIN,[int]$env:BFG_PID); [Console]::Out.WriteLine('Maintenance exit code: '+$result); exit [int]$result } catch { [Console]::Error.WriteLine($_.Exception.ToString()); exit 2 }" > "%BFG_HOST_OUTPUT%" 2>&1
+"%BFG_POWERSHELL%" -NoLogo -NoProfile -NonInteractive -Command "$ErrorActionPreference='Stop'; try { [Console]::Out.WriteLine('PowerShell maintenance host started'); $folder=[IO.Path]::GetDirectoryName($env:BFG_MAINTENANCE); $known=@('System.Runtime.CompilerServices.Unsafe','System.Buffers','System.Memory','System.Numerics.Vectors','System.Threading.Tasks.Extensions','Microsoft.Bcl.AsyncInterfaces','System.Text.Encoding.CodePages','SharpCompress'); foreach($name in $known){ $path=[IO.Path]::Combine($folder,($name+'.dll')); if(-not [IO.File]::Exists($path)){throw ('Missing local runtime DLL: '+$path)}; $identity=[Reflection.AssemblyName]::GetAssemblyName($path); if($identity.Name -ne $name){throw ('Unexpected assembly name in '+$path)}; if($name -eq 'System.Threading.Tasks.Extensions' -and $identity.Version.ToString() -ne '4.2.0.1'){throw ('Expected System.Threading.Tasks.Extensions assembly 4.2.0.1; found '+$identity.FullName+'. Check NuGet restore/package pin.')} ; $asm=[Reflection.Assembly]::LoadFrom($path); if($asm.FullName -ne $identity.FullName){throw ('CLR loaded different local assembly: expected '+$identity.FullName+'; got '+$asm.FullName)}; if($env:BFG_OP -eq '--verify-runtime'){[Console]::Out.WriteLine('Runtime DLL identity OK: '+$asm.FullName)} }; [void][System.Reflection.Assembly]::LoadFrom($env:BFG_MAINTENANCE); [BannerlordFG.Setup.MaintenanceEntry]::RegisterLocalAssemblyBindings(); if($env:BFG_OP -eq '--verify-runtime'){ [void][BannerlordFG.Setup.MaintenanceEntry].GetMethods(); [BannerlordFG.Setup.MaintenanceEntry]::VerifyRuntimeAssemblies(); [BannerlordFG.Setup.MaintenanceEntry]::VerifyRuntimeExtraction(); [Console]::Out.WriteLine('Runtime LZMA2 7z extraction verified.'); [Console]::Out.WriteLine('Maintenance dependencies verified.'); exit 0 }; [Console]::Out.WriteLine('Maintenance DLL loaded'); $result=[BannerlordFG.Setup.MaintenanceEntry]::Run($env:BFG_OP,$env:BFG_GAMEBIN,[int]$env:BFG_PID); [Console]::Out.WriteLine('Maintenance exit code: '+$result); exit [int]$result } catch { [Console]::Error.WriteLine($_.Exception.ToString()); exit 2 }" > "%BFG_HOST_OUTPUT%" 2>&1
 set "BFG_RC=%ERRORLEVEL%"
 rem Import the helper's console output only AFTER PowerShell exits.
 rem This does not interfere with the live GAME and SETUP log writers. The
 rem importer uses the same single-writer file sharing policy as UnifiedLog.cs.
 if exist "%BFG_HOST_OUTPUT%" (
-  powershell.exe -NoLogo -NoProfile -NonInteractive -Command "$p=$env:BFG_LOGFILE; $t=$env:BFG_HOST_OUTPUT; $s=$null; try { $content=[IO.File]::ReadAllText($t,[Console]::OutputEncoding); if($content.Length -gt 0){ $bytes=([Text.UTF8Encoding]::new($false)).GetBytes($content); for($i=0;$i -lt 100;$i++){ try { $s=[IO.FileStream]::new($p,[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::Write,[IO.FileShare]::Read); [void]$s.Seek(0,[IO.SeekOrigin]::End); $s.Write($bytes,0,$bytes.Length); $s.Dispose(); $s=$null; break } catch [IO.IOException] { Start-Sleep -Milliseconds 25 } finally { if($s){$s.Dispose();$s=$null} } } } } catch { [Console]::Error.WriteLine('BannerlordFG log import failed: '+$_.Exception.Message) }"
+  "%BFG_POWERSHELL%" -NoLogo -NoProfile -NonInteractive -Command "$p=$env:BFG_LOGFILE; $t=$env:BFG_HOST_OUTPUT; $s=$null; try { $content=[IO.File]::ReadAllText($t,[Console]::OutputEncoding); if($content.Length -gt 0){ $bytes=([Text.UTF8Encoding]::new($false)).GetBytes($content); for($i=0;$i -lt 100;$i++){ try { $s=[IO.FileStream]::new($p,[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::Write,[IO.FileShare]::Read); [void]$s.Seek(0,[IO.SeekOrigin]::End); $s.Write($bytes,0,$bytes.Length); $s.Dispose(); $s=$null; break } catch [IO.IOException] { Start-Sleep -Milliseconds 25 } finally { if($s){$s.Dispose();$s=$null} } } } } catch { [Console]::Error.WriteLine('BannerlordFG log import failed: '+$_.Exception.Message) }"
   del /q "%BFG_HOST_OUTPUT%" 2>nul
 )
 if not "%BFG_RC%"=="0" (

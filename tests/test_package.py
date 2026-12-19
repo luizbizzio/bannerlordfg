@@ -35,10 +35,12 @@ class PackageChecks(unittest.TestCase):
                    'System.Memory.dll', 'System.Numerics.Vectors.dll',
                    'System.Runtime.CompilerServices.Unsafe.dll',
                    'System.Text.Encoding.CodePages.dll',
-                   'System.Threading.Tasks.Extensions.dll'}
+                   'System.Threading.Tasks.Extensions.dll',
+                   'OptiScalerLive/OptiScaler.dll'}
         documents = {'HARMONY_LICENSE.txt', 'LICENSE', 'README_FIRST_RUN.txt',
                      'RECOVERY_GUIDE.txt', 'SHARPCOMPRESS_LICENSE.txt',
-                     'SubModule.xml', 'THIRD_PARTY_NOTICES.txt', 'UNINSTALL_WINDOWS.ps1'}
+                     'SubModule.xml', 'THIRD_PARTY_NOTICES.txt', 'UNINSTALL_WINDOWS.ps1',
+                     'INSTALL_MFG_UNLOCKER.ps1'}
         expected = ({f'BannerlordFG/{name}' for name in documents} |
                     {f'BannerlordFG/bin/Win64_Shipping_Client/{name}' for name in runtime})
         local = {p.relative_to(ROOT/'Module').as_posix() for p in MODULE.rglob('*') if p.is_file()}
@@ -51,12 +53,13 @@ class PackageChecks(unittest.TestCase):
         self.assertNotIn('tar.exe -a -cf "%ARCHIVE%" -C "%ROOT%Module" BannerlordFG', build)
 
     def test_release_asset_is_pinned_7z_and_not_zip(self):
-        self.assertIn('OptiScaler_v10.0.0-pre1_20261217_ce7aba6e.7z',CODE)
-        self.assertIn('05fbbbf55aa8dc65725246da984630ff318c25083fb79634090add4b899975df',CODE)
+        self.assertIn('OptiScaler_v10.0.0-pre1_20261219_b5b4ec1c.7z',CODE)
+        self.assertIn('5de9662ed36ba40817214f67ac1383e1ed10b7b977516d24d2235786922b5718',CODE)
         self.assertIn('pkg.Sha256.Equals(PinnedSha256',CODE)
         self.assertIn('SafeSevenZipExtractor.Extract(archive, output)',CODE)
         self.assertNotIn('RunTar(',CODE)
-        self.assertNotIn('ZipFile.OpenRead(archive)',CODE)
+        opti_download = CODE.split('PrepareOfficialPackageAsync(', 1)[1]
+        self.assertNotIn('ZipFile.OpenRead(archive)', opti_download)
 
     def test_installer_prevents_foreign_dll_overwrite(self):
         self.assertIn('File.Copy(files[i], target, false)',CODE)

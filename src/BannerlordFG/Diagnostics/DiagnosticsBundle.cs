@@ -133,6 +133,12 @@ namespace BannerlordFG.Diagnostics
                 result.GraphicsStatus["dx11UpscalerConfigured"] = graphics.Upscaler;
                 result.GraphicsStatus["fpsCounterConfigured"] = State(graphics.FpsConfigured);
                 result.GraphicsStatus["fpsCounterRuntime"] = "unknown";
+                result.GraphicsStatus["optiScalerBuild"] = graphics.OptiVariant;
+                result.GraphicsStatus["xefgMultiplierConfigured"] = graphics.XeFgMultiplier;
+                result.GraphicsStatus["sharpeningConfigured"] = graphics.Sharpening;
+                result.GraphicsStatus["asiPluginsEnabled"] = State(graphics.AsiPlugins);
+                result.GraphicsStatus["mfgUnlockerInstalled"] = State(graphics.MfgUnlocker);
+                result.GraphicsStatus["liveControls"] = DiagnosticsRuntimeContext.LiveControls();
                 result.GraphicsStatus["possibleDllConflicts"] = graphics.Conflicts.ToArray();
             });
             return result;

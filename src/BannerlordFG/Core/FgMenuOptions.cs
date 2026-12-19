@@ -30,20 +30,166 @@ namespace BannerlordFG.Core
                 new ValueTuple<string, bool>("Install the graphics component first.", true);
     }
 
-    // Compatibility-only multiplier contract; never rendered as a control.
     internal sealed class FgMultiplierData : FgVisualOptionData, ISelectionOptionData
     {
-        public FgMultiplierData(FgController controller, Func<bool> installed, Action<string> log)
-            : base("BannerlordFG.Multiplier", controller, installed, log) { }
-        public static bool IsArcAdapter() => false; // 3x/4x are not offered in this release.
-        public int GetSelectableOptionsLimit() => 1;
+        internal int Maximum { get; }
+        public FgMultiplierData(FgController controller, Func<bool> installed, Action<string> log, int maximum)
+            : base("BannerlordFG.Multiplier", controller, installed, log) { Maximum = maximum; }
+        public static bool IsArcAdapter() => false; // Kept for the legacy settings validation.
+        public int GetSelectableOptionsLimit() => Maximum - 1;
         public IEnumerable<SelectionData> GetSelectableOptionNames() =>
-            new[] { new SelectionData(false, "2x") };
+            Enumerable.Range(2, GetSelectableOptionsLimit()).Select(value => new SelectionData(false, value + "x"));
         public override float GetDefaultValue() => 0f;
-        public override float GetValue(bool isApplied) => 0f;
-        public override void SetValue(float value) { /* Fixed 2x; no INI writes. */ }
+        public override float GetValue(bool isApplied) => Math.Min(Controller.ConfiguredMultiplier, Maximum) - 2;
+        public override void SetValue(float value)
+        {
+            if (!Installed() || Maximum <= 2 || float.IsNaN(value) ||
+                value < 0 || value > GetSelectableOptionsLimit() - 1 || value != (int)value) return;
+            int multiplier = (int)value + 2;
+            if (value == GetValue(false)) return;
+            bool saved = Controller.TrySetMultiplier(multiplier, out string message);
+            Log("Frame Generation multiplier " + (saved ? "saved" : "failed") + ": " + message);
+            TaleWorlds.Library.InformationManager.DisplayMessage(
+                new TaleWorlds.Library.InformationMessage("BannerlordFG: " + message));
+            NativePerformancePatch.ScheduleSelectionRefresh();
+        }
+        public override ValueTuple<string, bool> GetIsDisabledAndReasonID()
+        {
+            if (!Installed()) return base.GetIsDisabledAndReasonID();
+            if (!Controller.FgAssumedEnabled)
+                return new ValueTuple<string, bool>("Turn on Frame Generation first.", true);
+            return Maximum > 2 ? base.GetIsDisabledAndReasonID() :
+                new ValueTuple<string, bool>("Only 2x is confirmed. Start XeFG and reopen Performance to detect higher multipliers.", true);
+        }
+    }
+
+    // FSR 3.1 render quality, through the game's DLSS-labelled input that OptiScaler upscales with FSR 3.1.
+    // Bannerlord's DLSS values (Native/ModuleData/global_strings.xml, str_options_type_DLSS_N):
+    // 0 None, 1 Performance, 2 Balanced, 3 Quality, 4 Ultra Performance. Only 3, 2 and 1 are offered.
+    internal sealed class FgFsrQualityData : FgVisualOptionData, ISelectionOptionData
+    {
+        private static readonly string[] Names = { "Quality", "Balanced", "Performance" };
+        internal static readonly float[] NativeValues = { 3f, 2f, 1f };
+        private const NativeOptions.NativeOptionsType Dlss = NativeOptions.NativeOptionsType.DLSS;
+
+        public FgFsrQualityData(FgController controller, Func<bool> installed, Action<string> log)
+            : base("BannerlordFG.FsrQuality", controller, installed, log) { }
+
+        // The mapping above needs the game's five-entry DLSS list.
+        internal static bool NativeListMatches()
+        {
+            try { return NativeOptions.GetIsDLSSAvailable() && NativeOptions.GetDLSSOptionCount() >= 4; }
+            catch { return false; }
+        }
+
+        internal static int IndexOf(float native)
+        {
+            for (int i = 0; i < NativeValues.Length; i++)
+                if (Math.Abs(NativeValues[i] - native) < 0.01f) return i;
+            return native >= 3.5f ? 2 : 0; // Ultra Performance shows as Performance; None as Quality.
+        }
+
+        public int GetSelectableOptionsLimit() => Names.Length;
+        public IEnumerable<SelectionData> GetSelectableOptionNames() =>
+            Names.Select(name => new SelectionData(false, name)).ToArray();
+        public override float GetDefaultValue() => 0f;
+        public override float GetValue(bool isApplied)
+        {
+            try { return IndexOf(NativeOptions.GetConfig(Dlss)); }
+            catch { return 0f; }
+        }
+        public override void SetValue(float value)
+        {
+            if (!Installed() || !Controller.NativeDlssManaged || !NativeListMatches() || float.IsNaN(value)) return;
+            int index = (int)Math.Round(value);
+            if (index < 0 || index >= Names.Length || index == (int)GetValue(false)) return;
+            try
+            {
+                NativeOptions.SetConfig(Dlss, NativeValues[index]);
+                NativeOptions.ApplyConfigChanges(false);
+                Controller.Settings.LastCompatibleDlss = NativeValues[index];
+                FgSettingsStore.Save(Controller.Settings);
+                Log("FSR 3.1 quality set to " + Names[index] + ".");
+            }
+            catch (Exception ex) { Log("FSR 3.1 quality selection failed: " + ex); }
+        }
+        public override ValueTuple<string, bool> GetIsDisabledAndReasonID()
+        {
+            if (!Installed()) return base.GetIsDisabledAndReasonID();
+            if (!Controller.NativeDlssManaged)
+                return new ValueTuple<string, bool>("Turn on Frame Generation first.", true);
+            if (!NativeListMatches())
+                return new ValueTuple<string, bool>("The game's upscaling options are unavailable.", true);
+            return base.GetIsDisabledAndReasonID();
+        }
+    }
+
+    // Text of the version row: the running BannerlordFG assembly, so it can never drift from the build.
+    internal static class FgVersion
+    {
+        internal static string Text
+        {
+            get
+            {
+                var v = typeof(FgVersion).Assembly.GetName().Version;
+                return "v" + v.Major + "." + v.Minor + "." + v.Build;
+            }
+        }
+    }
+
+    // OptiScaler's sharpening pass after the upscaler. Off by default.
+    internal sealed class FgSharpeningData : FgVisualOptionData, ISelectionOptionData
+    {
+        private static readonly string[] Names = { "Off", "Depth Aware (RCAS)", "Depth Aware (DAS)", "Neural (BaBa)" };
+        public FgSharpeningData(FgController controller, Func<bool> installed, Action<string> log)
+            : base("BannerlordFG.Sharpening", controller, installed, log) { }
+        public int GetSelectableOptionsLimit() => Names.Length;
+        public IEnumerable<SelectionData> GetSelectableOptionNames() =>
+            Names.Select(name => new SelectionData(false, name)).ToArray();
+        public override float GetDefaultValue() => 0f;
+        public override float GetValue(bool isApplied) => Controller.Settings.SharpeningMode;
+        public override void SetValue(float value)
+        {
+            if (!Installed() || float.IsNaN(value)) return;
+            int mode = (int)Math.Round(value);
+            if (mode < 0 || mode >= Names.Length || mode == Controller.Settings.SharpeningMode) return;
+            bool saved = Controller.TrySetSharpening(mode, Controller.Settings.SharpnessStrength, out string message);
+            Log("Sharpening " + Names[mode] + " " + (saved ? "saved" : "failed") + ": " + message);
+            if (!saved)
+                TaleWorlds.Library.InformationManager.DisplayMessage(
+                    new TaleWorlds.Library.InformationMessage("BannerlordFG: " + message));
+            NativePerformancePatch.ScheduleSelectionRefresh();
+        }
+    }
+
+    // 0..100 slider under Sharpening, disabled while it is Off.
+    internal sealed class FgSharpnessStrengthData : FgVisualOptionData, INumericOptionData
+    {
+        public FgSharpnessStrengthData(FgController controller, Func<bool> installed, Action<string> log)
+            : base("BannerlordFG.SharpnessStrength", controller, installed, log) { }
+        public float GetMinValue() => 0f;
+        public float GetMaxValue() => 100f;
+        public bool GetIsDiscrete() => true;
+        public int GetDiscreteIncrementInterval() => 1;
+        // One write when the slider is released, not one per step of a drag.
+        public bool GetShouldUpdateContinuously() => false;
+        public override float GetDefaultValue() => 50f;
+        public override float GetValue(bool isApplied) => Controller.Settings.SharpnessStrength;
+        public override void SetValue(float value)
+        {
+            if (!Installed() || Controller.Settings.SharpeningMode == 0 || float.IsNaN(value)) return;
+            int strength = (int)Math.Round(Math.Max(0f, Math.Min(100f, value)));
+            if (strength == Controller.Settings.SharpnessStrength) return;
+            bool saved = Controller.TrySetSharpening(Controller.Settings.SharpeningMode, strength, out string message);
+            Log("Sharpness " + strength + " " + (saved ? "saved" : "failed") + ": " + message);
+            if (!saved)
+                TaleWorlds.Library.InformationManager.DisplayMessage(
+                    new TaleWorlds.Library.InformationMessage("BannerlordFG: " + message));
+        }
         public override ValueTuple<string, bool> GetIsDisabledAndReasonID() =>
-            new ValueTuple<string, bool>("Only validated 2x is available.", true);
+            Installed() && Controller.Settings.SharpeningMode == 0 ?
+                new ValueTuple<string, bool>("Choose a sharpening method first.", true) :
+                base.GetIsDisabledAndReasonID();
     }
 
     // Display adapter for Bannerlord's native DLSS input. The source selection
