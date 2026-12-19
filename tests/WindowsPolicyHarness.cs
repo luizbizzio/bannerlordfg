@@ -75,13 +75,34 @@ internal class WindowsPolicyHarness
         Check(!GameRunningDecision.IsBusy(false,false,false,true), "Idle launcher without owned DLL permits install");
         Check(GameRunningDecision.IsBusy(false,false,false,false), "Inaccessible modules fail closed");
     }
+    // Wait until the child has entered managed Main. Process.Start can return
+    // before Windows has initialized its executable modules or process name.
+    private static void WithFixture(string executable, Action<Process> test)
+    {
+        string readyName = @"Local\BannerlordFG-policy-ready-" + Guid.NewGuid().ToString("N");
+        using (var ready = new EventWaitHandle(false, EventResetMode.ManualReset, readyName))
+        using (Process process = Process.Start(new ProcessStartInfo(executable, "fixture " + readyName) {
+            UseShellExecute=false, CreateNoWindow=true }))
+        {
+            try
+            {
+                if (!ready.WaitOne(TimeSpan.FromSeconds(30)) || process.HasExited)
+                    throw new Exception("Fixture did not become ready: " + executable);
+                test(process);
+            }
+            finally
+            {
+                if (!process.HasExited) process.Kill();
+                process.WaitForExit();
+            }
+        }
+    }
     private static void SpawnTests()
     {
         string root = Path.Combine(Path.GetTempPath(), "BannerlordFG-policy-" + Guid.NewGuid().ToString("N"));
         string a = Path.Combine(root, "a"), b = Path.Combine(root, "b");
         Directory.CreateDirectory(a);
         Directory.CreateDirectory(b);
-        var processes = new List<Process>();
         try
         {
             string source = typeof(WindowsPolicyHarness).Assembly.Location;
@@ -92,31 +113,27 @@ internal class WindowsPolicyHarness
             {
                 string executable = Path.Combine(a, name);
                 File.Copy(source, executable);
-                using (Process process = Process.Start(new ProcessStartInfo(executable, "fixture") {
-                    UseShellExecute=false, CreateNoWindow=true }))
+                WithFixture(executable, process =>
                 {
-                    Check(GpuDetection.IsExpectedGameProcess(process, a, _=>{}),
+                    Check(GpuDetection.IsExpectedGameProcess(process, a, Console.WriteLine),
                         "Verified game path: " + name);
                     Check(!GpuDetection.IsExpectedGameProcess(process, b, _=>{}),
                         "Reject game path outside target: " + name);
                     Check(GpuDetection.ExpectedExecutableName(process.ProcessName) == name,
                         "Exact process name: " + name);
-                    process.Kill();
-                    process.WaitForExit();
-                }
+                });
             }
             // The DLL-only worker cannot trust another process with a matching
             // name from another game installation.
             string foreign = Path.Combine(b, "Bannerlord.BLSE.LauncherEx.exe");
             File.Copy(source, foreign);
-            using (Process foreignProcess = Process.Start(new ProcessStartInfo(foreign, "fixture") {
-                UseShellExecute=false, CreateNoWindow=true }))
+            WithFixture(foreign, foreignProcess =>
             {
+                Check(GpuDetection.IsExpectedGameProcess(foreignProcess, b, Console.WriteLine),
+                    "Foreign BLSE fixture is visible at its actual path");
                 Check(!GpuDetection.IsExpectedGameProcess(foreignProcess, a, _=>{}),
                     "BLSE process in another installation is not trusted");
-                foreignProcess.Kill();
-                foreignProcess.WaitForExit();
-            }
+            });
             using (Mutex marker = GameHostMarker.Register(a, Process.GetCurrentProcess().Id))
                 Check(GameHostMarker.IsActive(a, Process.GetCurrentProcess().Id),
                     "Live in-game marker is visible");
@@ -130,7 +147,12 @@ internal class WindowsPolicyHarness
     }
     public static int Main(string[] args)
     {
-        if (args.Length > 0 && args[0] == "fixture") { Thread.Sleep(5000); return 0; }
+        if (args.Length == 2 && args[0] == "fixture")
+        {
+            using (var ready = EventWaitHandle.OpenExisting(args[1])) ready.Set();
+            Thread.Sleep(60000);
+            return 0;
+        }
         try { PolicyTests(); SpawnTests(); Console.WriteLine("All " + passed + " policy and process tests passed."); return 0; }
         catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
     }
