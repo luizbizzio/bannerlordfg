@@ -31,7 +31,7 @@ if not defined PACKAGE_ONLY (
   call :check_closed
   if errorlevel 1 goto :fail
 )
-findstr /x /l /c:"%MOD_VERSION%" "%ROOT%VERSION" >nul 2>nul
+call :check_version
 if errorlevel 1 (
   set "ERROR_MSG=VERSION is out of sync. Run build\Sync-Version.ps1 before building"
   goto :fail
@@ -478,6 +478,18 @@ echo [ERROR] %ERROR_MSG%
 if exist "%TMPBUILD%\" echo Temporary build files and logs: "%TMPBUILD%"
 if defined BACKUP echo Existing module backup, if completed: "%BACKUP%"
 exit /b 1
+
+:check_version
+rem Read the first version line safely, including LF-only Git checkouts.
+setlocal EnableDelayedExpansion
+set "FILE_VERSION="
+if exist "%ROOT%VERSION" set /p "FILE_VERSION="<"%ROOT%VERSION"
+if not "!FILE_VERSION!"=="%MOD_VERSION%" (
+  endlocal
+  exit /b 1
+)
+endlocal
+exit /b 0
 
 :check_closed
 for %%P in (Bannerlord.exe Bannerlord.Native.exe Bannerlord.Launcher.exe TaleWorlds.MountAndBlade.Launcher.exe Launcher.Native.exe Bannerlord.BLSE.Launcher.exe Bannerlord.BLSE.LauncherEx.exe Bannerlord.BLSE.Standalone.exe) do (

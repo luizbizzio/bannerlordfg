@@ -19,7 +19,8 @@ def test_package_only_exits_before_deployment():
 
 def test_version_and_tag_are_checked_before_build():
     assert f'set "MOD_VERSION={VERSION}"' in CMD
-    assert 'findstr /x /l /c:"%MOD_VERSION%" "%ROOT%VERSION"' in CMD
+    assert 'call :check_version' in CMD
+    assert 'if not "!FILE_VERSION!"=="%MOD_VERSION%"' in CMD
     assert 'Sync-Version.ps1 -Check -ExpectedTag' in WORKFLOW
     assert 'git merge-base --is-ancestor HEAD refs/remotes/origin/main' in WORKFLOW
 
