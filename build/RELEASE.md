@@ -29,6 +29,18 @@ Review and commit the updated lock with the dependency change. Normal builds fai
 
 ## Publish a release
 
+### Option 1: Create the release on GitHub
+
+1. Merge the changes into main and wait for CI to pass.
+2. Download the CI artifact and test it in Bannerlord.
+3. Go to Releases, select Draft a new release, and create a tag matching VERSION (for example, v1.1.5). Select main or the tested commit on main as the target.
+4. Write your release notes and publish the release. GitHub Actions will build, test, attest and attach the ZIP, SHA-256 file and build-info.json to your release. Do not upload a separate ZIP with the same name.
+5. Wait for the Actions run to pass, then download and test the actual release ZIP. Use that same ZIP for Nexus Mods.
+
+The release is public before the assets are ready. Saving a draft without publishing does not trigger the release event. This option requires release assets to remain editable (GitHub immutable releases cannot accept new assets after publishing).
+
+### Option 2: Create a tag first
+
 1. Merge the changes into main and wait for CI to pass.
 2. Create and push a tag matching VERSION, such as:
 
@@ -37,10 +49,10 @@ Review and commit the updated lock with the dependency change. Normal builds fai
    git push origin v1.1.5
    ```
 
-3. The tag build validates the version, checks that the commit is on main, tests the package, creates an attestation, and creates a **draft** release. It does not publish the release.
+3. The tag build validates the version, checks that the commit is on main, tests the package, creates an attestation, and creates a **draft** release if no release exists.
 4. Download the ZIP from the draft and test it in Bannerlord. Use this same ZIP for Nexus Mods and GitHub Releases. Publish the draft only after the in-game tests pass.
 
-A tag that does not match VERSION or is not on main fails. Existing releases are never replaced automatically. Untagged builds only produce CI artifacts.
+A tag that does not match VERSION or is not on main fails. Existing release notes and assets are never overwritten. If a tag push and a published release both trigger the workflow, a complete package with valid provenance for that tag and commit is kept. If an incomplete set contains files that do not match the new build, the workflow stops for manual review. Untagged builds only produce CI artifacts.
 
 ## Verify the package
 

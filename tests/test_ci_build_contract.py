@@ -25,13 +25,18 @@ def test_version_and_tag_are_checked_before_build():
     assert 'git merge-base --is-ancestor HEAD refs/remotes/origin/main' in WORKFLOW
 
 
-def test_release_only_creates_draft_on_tags():
-    draft = WORKFLOW.split('  draft-release:', 1)[1]
-    assert "startsWith(github.ref, 'refs/tags/v')" in draft
-    assert 'gh release create' in draft
-    assert '--verify-tag --draft' in draft
-    assert 'gh attestation verify' in draft
-    assert 'gh release upload' not in draft
+def test_release_only_attaches_assets_on_tags():
+    release = WORKFLOW.split('  release-assets:', 1)[1]
+    helper = (ROOT / 'build/attach_release.py').read_text(encoding='utf-8')
+    assert "startsWith(github.ref, 'refs/tags/v')" in release
+    assert "github.event_name == 'release'" in release
+    assert 'types: [published]' in WORKFLOW
+    assert 'attach_release.py' in release
+    assert '--release-id' in release
+    assert '"--verify-tag", "--draft"' in helper
+    assert '"attestation", "verify"' in helper
+    assert '"--clobber"' not in helper
+
 
 def test_runtime_dependencies_are_locked():
     import json
