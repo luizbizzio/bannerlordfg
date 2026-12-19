@@ -3,6 +3,7 @@
 These are static/source tests, not an MSBuild or Bannerlord UI integration test.
 """
 from pathlib import Path
+from version_contract import VERSION
 
 ROOT = Path(__file__).resolve().parents[1]
 AUTO = (ROOT / 'src/BannerlordFG.Setup/AutoFirstRun.cs').read_text()
@@ -47,18 +48,18 @@ def test_progress_is_bounded_to_current_install_dialog():
 
 def test_reshade_remains_a_documented_manual_opt_in():
     assert '`d3d11.dll`' in README and '`winmm.dll`' in README
-    assert '`LoadReshade=false`' in README
-    assert '`KeyOverlay=120,0,0,0`' in README
+    assert '`dxgi.dll` belongs to ReShade' in README
+    assert '`d3d11.dll` does not already exist' in README
     assert 'does not perform this workaround automatically' in README
-    assert 'Do not overwrite any DLL' in README
+    assert 'never overwrite an unknown DLL' in README
     assert 'ReShade64.dll' not in UI
     assert 'LoadReshade' not in OPTI
 
 
 def test_release_identity_111_is_consistent():
-    assert 'v1.1.4' in (ROOT / 'Module/BannerlordFG/SubModule.xml').read_text()
-    assert 'BannerlordFG-v1.1.4.zip' in (ROOT / 'BUILD_WINDOWS.cmd').read_text()
-    assert 'version-1.1.4-blue' in README
+    assert f'v{VERSION}' in (ROOT / 'Module/BannerlordFG/SubModule.xml').read_text()
+    assert 'BannerlordFG-v%MOD_VERSION%.zip' in (ROOT / 'BUILD_WINDOWS.cmd').read_text()
+    assert f'version-{VERSION}-blue' in README
     for p in ('src/BannerlordFG/Properties/AssemblyInfo.cs',
               'src/BannerlordFG.Setup/Properties/AssemblyInfo.cs'):
-        assert 'AssemblyVersion("1.1.4.0")' in (ROOT / p).read_text()
+        assert f'AssemblyVersion("{VERSION}.0")' in (ROOT / p).read_text()

@@ -1,5 +1,6 @@
 """Dual-proxy regression contracts. Windows MSBuild and live-game tests remain required."""
 from pathlib import Path
+from version_contract import VERSION
 import re
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -87,4 +88,4 @@ def test_no_native_binaries_bundled_and_version_metadata_retained():
                 'System.Text.Encoding.CodePages.dll', 'System.Threading.Tasks.Extensions.dll'}
     assert {file.name for file in folder.rglob('*.dll')} == expected
     assert not list(folder.rglob('*.exe'))
-    assert 'v1.1.4' in (folder / 'SubModule.xml').read_text()
+    assert f'v{VERSION}' in (folder / 'SubModule.xml').read_text()

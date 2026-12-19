@@ -1,5 +1,6 @@
 """Static regression checks for v1.1.3 live UI; not a substitute for a Windows game run."""
 from pathlib import Path
+from version_contract import VERSION
 from xml.etree import ElementTree
 ROOT=Path(__file__).resolve().parents[1]
 
@@ -56,5 +57,5 @@ def test_existing_installs_migrated_with_ownership_check():
     assert 'File.Copy(ini, backup, false);' in INSTALLER
 
 def test_release_stays_100():
-    assert ElementTree.parse(ROOT/'Module/BannerlordFG/SubModule.xml').getroot().find('Version').attrib['value']=='v1.1.4'
-    assert 'BannerlordFG-v1.1.4.zip' in load('BUILD_WINDOWS.cmd')
+    assert ElementTree.parse(ROOT/'Module/BannerlordFG/SubModule.xml').getroot().find('Version').attrib['value']==f'v{VERSION}'
+    assert 'BannerlordFG-v%MOD_VERSION%.zip' in load('BUILD_WINDOWS.cmd')

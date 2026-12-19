@@ -1,5 +1,6 @@
 """Static contract checks for manual launch and shared log, not a live Windows test."""
 from pathlib import Path
+from version_contract import VERSION
 R=Path(__file__).resolve().parents[1]
 SUB=(R/'src/BannerlordFG/SubModule.cs').read_text()
 AUTO=(R/'src/BannerlordFG.Setup/AutoFirstRun.cs').read_text()
@@ -44,4 +45,4 @@ def test_version_and_nightly_not_changed():
     opt=(R/'src/BannerlordFG.Setup/OptiInstaller.cs').read_text()
     assert 'internal const string Tag = "nightly-20261217"' in opt
     assert '6cd5704b47ff883666df7fec80ce55d113ecc1097a1db5caa3a1058bc007c2d0' in opt
-    assert 'v1.1.4' in (R/'Module/BannerlordFG/SubModule.xml').read_text()
+    assert f'v{VERSION}' in (R/'Module/BannerlordFG/SubModule.xml').read_text()

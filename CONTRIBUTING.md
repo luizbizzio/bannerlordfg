@@ -1,6 +1,6 @@
 # Contributing to BannerlordFG
 
-Build on Windows with Bannerlord installed, Visual Studio 2022 Build Tools or MSBuild, and the .NET Framework 4.7.2 targeting pack. [`BUILD_WINDOWS.cmd`](BUILD_WINDOWS.cmd) shows the configured game path and starts the build. Gameplay and menu code lives in [`src/BannerlordFG`](src/BannerlordFG), and setup and recovery code lives in [`src/BannerlordFG.Setup`](src/BannerlordFG.Setup).
+Build locally on Windows with Bannerlord installed, Visual Studio 2022 Build Tools or MSBuild, and the .NET Framework 4.7.2 targeting pack. [`BUILD_WINDOWS.cmd`](BUILD_WINDOWS.cmd) builds and deploys the mod. CI builds the same package without the game. See [the release process](build/RELEASE.md) for version updates and CI. Gameplay and menu code lives in [`src/BannerlordFG`](src/BannerlordFG), and setup and recovery code lives in [`src/BannerlordFG.Setup`](src/BannerlordFG.Setup).
 
 ## Review a change
 

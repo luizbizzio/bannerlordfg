@@ -1,6 +1,7 @@
 """Live toggle, FPS overlay and legacy cleanup source-level regressions."""
 import unittest
 from pathlib import Path
+from version_contract import VERSION
 from xml.etree import ElementTree as ET
 R=Path(__file__).resolve().parents[1]
 N=(R/'src/BannerlordFG/Core/NativePerformancePatch.cs').read_text()
@@ -34,7 +35,7 @@ class Changes0312(unittest.TestCase):
         self.assertIn('if (!success)',D)
         self.assertIn('BFGOptiScaler}OptiScaler',N)
         x=ET.parse(R/'Module/BannerlordFG/SubModule.xml').getroot()
-        self.assertEqual(x.find('Version').attrib['value'],'v1.1.4')
+        self.assertEqual(x.find('Version').attrib['value'],f'v{VERSION}')
         self.assertEqual(x.findall('./DependedModules/DependedModule'),[])
         self.assertIn('0Harmony.dll',(R/'BUILD_WINDOWS.cmd').read_text())
     def test_install_and_uninstall_own_original_values_only(self):

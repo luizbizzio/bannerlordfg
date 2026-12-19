@@ -1,0 +1,47 @@
+# Build and release
+
+## Build a package
+
+Every push and pull request runs the Windows CI job. The runner downloads the pinned build references in `build/dependencies.json`, compiles the original projects, checks the runtime dependencies, runs the test suites, and uploads a ZIP and SHA-256 checksum. CI never installs the game or includes the TaleWorlds DLLs.
+
+Use the Actions page to download a package for testing on a real game installation. The local build and CI use the same CMD packaging steps.
+
+## Change the version
+
+`VERSION` is the release version, with three numeric parts. The game metadata, assembly versions, download name and version labels are synced from it.
+
+Run this from the repository root to update all version fields:
+
+```powershell
+.\build\Sync-Version.ps1 -Version 1.1.5
+.\build\Sync-Version.ps1 -Check
+```
+
+You can also edit VERSION, then run the sync script without arguments. Commit the changes together. The check fails if any version field is out of sync.
+
+The Bannerlord reference version, System.Management, Harmony, SharpCompress and OptiScaler version are separate from the mod version. Update them only when needed. Review dependency hashes and test the new package in the game.
+
+## Publish a release
+
+1. Merge the changes into main and wait for CI to pass.
+2. Create and push a tag matching VERSION, such as:
+
+   ```sh
+   git tag -a v1.1.5 -m "BannerlordFG v1.1.5"
+   git push origin v1.1.5
+   ```
+
+3. The tag build validates the version, checks that the commit is on main, tests the package, creates an attestation, and creates a **draft** release. It does not publish the release.
+4. Download the ZIP from the draft and test it in Bannerlord. Use this same ZIP for Nexus Mods and GitHub Releases. Publish the draft only after the in-game tests pass.
+
+A tag that does not match VERSION or is not on main fails. Existing releases are never replaced automatically. Untagged builds only produce CI artifacts.
+
+## Verify the package
+
+Compare the SHA-256 of the downloaded ZIP to its checksum file. For an official CI artifact, verify its build provenance using the GitHub CLI:
+
+```sh
+gh attestation verify BannerlordFG-v1.1.5.zip --repo luizbizzio/bannerlordfg
+```
+
+An attestation proves the source and build workflow behind a specific artifact, not that the mod is free of bugs. Always test the actual release ZIP in Bannerlord.

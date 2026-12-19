@@ -1,0 +1,33 @@
+"""Protect CI packaging and the local installation path from accidental overlap."""
+from pathlib import Path
+from version_contract import VERSION
+
+ROOT = Path(__file__).resolve().parents[1]
+CMD = (ROOT / 'BUILD_WINDOWS.cmd').read_text(encoding='utf-8')
+WORKFLOW = (ROOT / '.github/workflows/build.yml').read_text(encoding='utf-8')
+
+
+def test_package_only_exits_before_deployment():
+    start = CMD.index(':validate_staged_module')
+    guard = CMD.index('if defined PACKAGE_ONLY (', start)
+    deploy = CMD.index('echo [5/5]', guard)
+    assert 'exit /b 0' in CMD[guard:deploy]
+    assert 'call :check_closed' in CMD[guard:deploy]
+    assert CMD.index('tar.exe -a -cf') < guard
+    assert 'if not defined PACKAGE_ONLY if not exist "%MODULES%\\"' in CMD
+
+
+def test_version_and_tag_are_checked_before_build():
+    assert f'set "MOD_VERSION={VERSION}"' in CMD
+    assert 'findstr /x /l /c:"%MOD_VERSION%" "%ROOT%VERSION"' in CMD
+    assert 'Sync-Version.ps1 -Check -ExpectedTag' in WORKFLOW
+    assert 'git merge-base --is-ancestor HEAD refs/remotes/origin/main' in WORKFLOW
+
+
+def test_release_only_creates_draft_on_tags():
+    draft = WORKFLOW.split('  draft-release:', 1)[1]
+    assert "startsWith(github.ref, 'refs/tags/v')" in draft
+    assert 'gh release create' in draft
+    assert '--verify-tag --draft' in draft
+    assert 'gh attestation verify' in draft
+    assert 'gh release upload' not in draft

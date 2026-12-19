@@ -34,8 +34,8 @@ def test_install_never_overwrites_foreign_d3d11():
 
 
 def test_docs_do_not_promise_universal_reshade_success():
-    assert 'This is a tested workaround, not a guarantee' in README
-    assert 'does **not** guarantee compatibility' in README
+    assert 'This is a tested configuration, not a guarantee' in README
+    assert 'not a guarantee of compatibility across game versions' in README
     assert 'does not perform this workaround automatically' in README
     assert 'ReShadeCompatibility' not in UI
     assert not (ROOT / 'src/Shared/ReShadeCompatibility.cs').exists()

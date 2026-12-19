@@ -3,6 +3,7 @@ import re
 import unittest
 import zipfile
 from pathlib import Path
+from version_contract import VERSION
 from xml.etree import ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -14,7 +15,7 @@ class PackageChecks(unittest.TestCase):
     def test_submodule_declares_correct_dll_and_version(self):
         r = ET.parse(MODULE/'SubModule.xml').getroot()
         self.assertEqual(r.find('Id').attrib['value'], 'BannerlordFG')
-        self.assertEqual(r.find('Version').attrib['value'], 'v1.1.4')
+        self.assertEqual(r.find('Version').attrib['value'], f'v{VERSION}')
         self.assertEqual(r.find('SubModules/SubModule/DLLName').attrib['value'], 'BannerlordFG.dll')
         self.assertEqual(r.find('MultiplayerModule').attrib['value'], 'false')
 
@@ -42,7 +43,7 @@ class PackageChecks(unittest.TestCase):
                     {f'BannerlordFG/bin/Win64_Shipping_Client/{name}' for name in runtime})
         local = {p.relative_to(ROOT/'Module').as_posix() for p in MODULE.rglob('*') if p.is_file()}
         self.assertEqual(local, expected)
-        with zipfile.ZipFile(ROOT/'BannerlordFG-v1.1.4.zip') as archive:
+        with zipfile.ZipFile(ROOT/f'BannerlordFG-v{VERSION}.zip') as archive:
             actual = {name for name in archive.namelist() if not name.endswith('/')}
             self.assertEqual(actual, expected)
         build = (ROOT/'BUILD_WINDOWS.cmd').read_text()
@@ -78,7 +79,7 @@ class PackageChecks(unittest.TestCase):
     def test_build_script_has_correct_msbuild_discovery(self):
         script=(ROOT/'BUILD_WINDOWS.cmd').read_text()
         self.assertIn('-prerelease -products * -find',script)
-        self.assertIn('BannerlordFG-v1.1.4.zip',script)
+        self.assertIn('BannerlordFG-v%MOD_VERSION%.zip',script)
         self.assertIn('BannerlordFG.Maintenance.dll', script)
         self.assertIn('BannerlordFG.Helper.cmd', script)
 

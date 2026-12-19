@@ -2,6 +2,7 @@
 Not a substitute for compiling or testing OptiScaler in Bannerlord.
 """
 from pathlib import Path
+from version_contract import VERSION
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -46,9 +47,9 @@ def test_runtime_installer_gate_allows_foreign_winmm_and_foreign_dxgi():
 
 
 def test_metadata_and_recovery_agree_with_110():
-    assert ET.parse(ROOT/'Module/BannerlordFG/SubModule.xml').getroot().find('Version').get('value') == 'v1.1.4'
-    assert 'BannerlordFG-v1.1.4.zip' in (ROOT/'BUILD_WINDOWS.cmd').read_text()
-    assert 'version-1.1.4-blue' in README
+    assert ET.parse(ROOT/'Module/BannerlordFG/SubModule.xml').getroot().find('Version').get('value') == f'v{VERSION}'
+    assert 'BannerlordFG-v%MOD_VERSION%.zip' in (ROOT/'BUILD_WINDOWS.cmd').read_text()
+    assert f'version-{VERSION}-blue' in README
     assert 'prefers `winmm.dll` by default' in README
     assert 'Existing dxgi.dll preserved' in RECOVER
     assert 'Existing winmm.dll preserved' in RECOVER

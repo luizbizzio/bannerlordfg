@@ -3,14 +3,22 @@ setlocal EnableExtensions DisableDelayedExpansion
 rem Pure CMD build. tar.exe here handles ZIP packaging, NOT the OptiScaler 7z.
 rem Requires VS 2022 Build Tools + MSBuild + .NET Framework 4.7.2 targeting pack.
 set "ROOT=%~dp0"
+set "MOD_VERSION=1.1.4"
+set "PACKAGE_ONLY="
+if /I "%~1"=="--package-only" set "PACKAGE_ONLY=1"
+if not "%~1"=="" if /I not "%~1"=="--package-only" if /I not "%~1"=="--deploy-only" (
+  echo [ERROR] Invalid build mode. Use --package-only or --deploy-only.
+  exit /b 1
+)
 set "GAME=C:\Program Files (x86)\Steam\steamapps\common\Mount & Blade II Bannerlord"
+if defined PACKAGE_ONLY if not "%~2"=="" set "GAME=%~f2"
 set "GAMEBIN=%GAME%\bin\Win64_Shipping_Client"
 set "MODULES=%GAME%\Modules"
 set "SOURCE=%ROOT%Module\BannerlordFG"
 set "OUT=%SOURCE%\bin\Win64_Shipping_Client"
 set "TARGET=%MODULES%\BannerlordFG"
 set "HARMONY=%ROOT%deps\Harmony\0Harmony.dll"
-set "ARCHIVE=%ROOT%BannerlordFG-v1.1.4.zip"
+set "ARCHIVE=%ROOT%BannerlordFG-v%MOD_VERSION%.zip"
 set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
 set "TMPBUILD=%TEMP%\BannerlordFG-build-%RANDOM%-%RANDOM%"
 set "OLD_ROTATED="
@@ -19,13 +27,20 @@ set "PREVIOUS_PATH="
 set "BACKUP="
 set "ERROR_MSG=Unknown failure"
 
-call :check_closed
-if errorlevel 1 goto :fail
-if not exist "%GAMEBIN%\TaleWorlds.MountAndBlade.dll" (
-  set "ERROR_MSG=Bannerlord not found at configured Steam path"
+if not defined PACKAGE_ONLY (
+  call :check_closed
+  if errorlevel 1 goto :fail
+)
+findstr /x /l /c:"%MOD_VERSION%" "%ROOT%VERSION" >nul 2>nul
+if errorlevel 1 (
+  set "ERROR_MSG=VERSION is out of sync. Run build\Sync-Version.ps1 before building"
   goto :fail
 )
-if not exist "%MODULES%\" (
+if not exist "%GAMEBIN%\TaleWorlds.MountAndBlade.dll" (
+  set "ERROR_MSG=Bannerlord compilation references not found at configured path"
+  goto :fail
+)
+if not defined PACKAGE_ONLY if not exist "%MODULES%\" (
   set "ERROR_MSG=Game Modules directory not found"
   goto :fail
 )
@@ -177,6 +192,13 @@ if not exist "%TMPBUILD%\stage\BannerlordFG\SubModule.xml" (
   goto :fail
 )
 
+if defined PACKAGE_ONLY (
+  echo SUCCESS: BannerlordFG v%MOD_VERSION% compiled; deployment skipped.
+  echo standalone ZIP: "%ARCHIVE%"
+  if exist "%TMPBUILD%\" rmdir /S /Q "%TMPBUILD%"
+  exit /b 0
+)
+
 call :check_closed
 if errorlevel 1 (
   set "ERROR_MSG=Bannerlord is running. Close it and retry"
@@ -277,7 +299,7 @@ echo.
 if /I "%~1"=="--deploy-only" (
   echo SUCCESS: Previously compiled BannerlordFG archive installed.
 ) else (
-  echo SUCCESS: BannerlordFG v1.1.4 compiled and installed.
+  echo SUCCESS: BannerlordFG v%MOD_VERSION% compiled and installed.
 )
 echo Installed: "%TARGET%"
 echo standalone ZIP: "%ARCHIVE%"
@@ -429,7 +451,7 @@ exit /b 0
 
 :deploy_existing_archive
 if "%~2"=="" (
-  set "ERROR_MSG=Missing ZIP path. Usage: BUILD_WINDOWS.cmd --deploy-only ""C:\path\BannerlordFG-v1.1.4.zip"""
+  set "ERROR_MSG=Missing ZIP path. Usage: BUILD_WINDOWS.cmd --deploy-only ""C:\path\BannerlordFG-v%MOD_VERSION%.zip"""
   goto :fail
 )
 set "ARCHIVE=%~2"

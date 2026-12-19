@@ -4,6 +4,7 @@ These are source-level tests; a Windows MSBuild and live Bannerlord smoke test
 remain required before releasing a compiled mod.
 """
 from pathlib import Path
+from version_contract import VERSION
 
 ROOT = Path(__file__).resolve().parents[1]
 UI = (ROOT / "src/BannerlordFG/Core/NativePerformancePatch.cs").read_text()
@@ -78,6 +79,6 @@ def test_first_relaunch_uninstall_ignores_only_completed_stale_pending_marker():
 
 def test_pinned_release_and_native_limit_remain_unchanged():
     assert "nightly-20261116" in (ROOT / "src/BannerlordFG.Setup/OptiInstaller.cs").read_text()
-    assert "v1.1.4" in (ROOT / "Module/BannerlordFG/SubModule.xml").read_text()
+    assert f"v{VERSION}" in (ROOT / "Module/BannerlordFG/SubModule.xml").read_text()
     assert "if (_guardFailed" in MOD
     assert "_controller.MaintainVanillaSettings();" in MOD

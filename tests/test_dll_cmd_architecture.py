@@ -2,6 +2,7 @@
 Does not prove Windows PowerShell, UAC, Defender, or Bannerlord runtime behavior.
 """
 from pathlib import Path
+from version_contract import VERSION
 from xml.etree import ElementTree as ET
 R=Path(__file__).resolve().parents[1]
 MOD=R/'Module/BannerlordFG'
@@ -48,8 +49,8 @@ def test_package_requires_cmd_and_dll_without_shipping_setup_exe():
     assert 'BannerlordFG.Helper.cmd' in BUILD
     assert 'BannerlordFG.Setup.exe' not in (MOD/'bin/Win64_Shipping_Client').as_posix() # template has none
     assert list(MOD.rglob('*.exe')) == []
-    assert 'BannerlordFG-v1.1.4.zip' in BUILD
-    assert ET.parse(MOD/'SubModule.xml').getroot().find('Version').get('value') == 'v1.1.4'
+    assert 'BannerlordFG-v%MOD_VERSION%.zip' in BUILD
+    assert ET.parse(MOD/'SubModule.xml').getroot().find('Version').get('value') == f'v{VERSION}'
 
 def test_launcher_does_not_block_graphics_maintenance():
     root = Path(__file__).resolve().parents[1]

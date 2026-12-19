@@ -49,16 +49,16 @@ The multiplier is fixed at **2x**. The menu shows the last requested state; a su
 
 - **Windows, DirectX 11 and single-player.** Windows 11 is the main tested platform.
 - **GPU support varies.** Results depend on the graphics card, driver and available upscaling features.
-- **Other graphics mods:** the managed installer checks for occupied proxy DLL names. It prefers `winmm.dll`, can use `dxgi.dll` if that name is free, and does not overwrite unknown files.
+- **Other graphics mods:** the managed installer checks for occupied proxy DLL names. It prefers `winmm.dll` by default, can use `dxgi.dll` if that name is free, and does not overwrite unknown files.
 
 > [!NOTE]
 > Frame Generation can make motion look smoother, but it does not double game simulation speed or input responsiveness. It uses GPU resources and can increase latency or cause visual artifacts.
 
 ### ReShade
 
-On the original Bannerlord launcher, OptiScaler using `winmm.dll` was tested alongside ReShade 6.8.0 using either `dxgi.dll` or `d3d11.dll`. Compatibility may vary between game versions, drivers and other graphics mods.
+On the original Bannerlord launcher, OptiScaler using `winmm.dll` was tested alongside ReShade 6.8.0 using either `dxgi.dll` or `d3d11.dll`. This is a tested configuration, not a guarantee of compatibility across game versions, drivers or other graphics mods. BannerlordFG does not automatically enable ReShade.
 
-If another component needs the `dxgi.dll` filename, you can move **ReShade's own** `dxgi.dll` to `d3d11.dll` while the game is closed. First verify that `dxgi.dll` belongs to ReShade and that `d3d11.dll` does not already exist. Back up the original file and **never overwrite an unknown DLL**. See [OptiScaler's compatibility guide](https://github.com/optiscaler/OptiScaler/wiki/Compatibility-with-other-mods-%28Reshade%2C-SpecialK%29) for other setups.
+If another component needs the `dxgi.dll` filename, you can move **ReShade's own** `dxgi.dll` to `d3d11.dll` while the game is closed. First verify that `dxgi.dll` belongs to ReShade and that `d3d11.dll` does not already exist. Back up the original file and **never overwrite an unknown DLL**. BannerlordFG does not perform this workaround automatically. See [OptiScaler's compatibility guide](https://github.com/optiscaler/OptiScaler/wiki/Compatibility-with-other-mods-%28Reshade%2C-SpecialK%29) for other setups.
 
 ### BLSE compatibility
 
@@ -104,9 +104,15 @@ If normal removal fails, close Bannerlord and follow [`RECOVERY_GUIDE.txt`](Modu
 
 ## Building from source
 
-Requires Bannerlord installed on Windows, Visual Studio 2022 Build Tools / MSBuild, and the .NET Framework 4.7.2 targeting pack. See [`BUILD_WINDOWS.cmd`](BUILD_WINDOWS.cmd) for the configured game path and build steps.
+The official ZIP is built on Windows by [GitHub Actions](https://github.com/luizbizzio/BannerlordFG/actions), using pinned Bannerlord reference assemblies and NuGet dependencies. The game is not required on the CI runner. Game reference DLLs are never included in the ZIP.
 
-**Warning:** `BUILD_WINDOWS.cmd` also deploys the built module into the configured game installation. Close Bannerlord and review the script before running it. Dependencies such as Harmony and SharpCompress are obtained by the build process.
+For a local build, install Visual Studio 2022 Build Tools / MSBuild and the .NET Framework 4.7.2 targeting pack. With Bannerlord installed at the configured Steam path:
+
+- `BUILD_WINDOWS.cmd` compiles, packages and safely installs the mod. Close Bannerlord first.
+- `BUILD_WINDOWS.cmd --package-only` compiles and packages without changing the game installation.
+- `BUILD_WINDOWS.cmd --deploy-only "C:\path\BannerlordFG-vX.Y.Z.zip"` installs an existing ZIP without recompiling. Close Bannerlord first.
+
+See [the release process](build/RELEASE.md) for version updates, CI builds, draft releases and artifact verification.
 
 ## Credits and license
 

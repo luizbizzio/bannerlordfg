@@ -1,0 +1,21 @@
+{
+  "bannerlord": {
+    "package": "Bannerlord.ReferenceAssemblies.Core",
+    "version": "1.5.7.125802",
+    "sha256": "6b1c8b3fda3d3b398e52e7c0bffd497077125fef37b18017fc20fb9aa00e2736",
+    "asset": "ref/net472"
+  },
+  "systemManagement": {
+    "package": "System.Management",
+    "version": "4.7.0",
+    "sha256": "c6585416e467674b3356d2d76d9e5fb834053ebddd2902708c141d6aa80c862b",
+    "asset": "lib/netstandard2.0/System.Management.dll",
+    "assemblyIdentity": "System.Management, Version=4.0.1.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a"
+  },
+  "harmony": {
+    "package": "Lib.Harmony",
+    "version": "2.3.3",
+    "sha256": "87b63ddb92f04fcb89c30b7ebae473c948dd65e80569eb94aef08b163bc3bf63",
+    "asset": "lib/net472/0Harmony.dll"
+  }
+}

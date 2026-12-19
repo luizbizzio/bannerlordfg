@@ -2,6 +2,7 @@
 These do not substitute for compiling/running the actual .NET helper on Windows.
 """
 from pathlib import Path
+from version_contract import VERSION
 ROOT=Path(__file__).resolve().parents[1]
 INSTALL=(ROOT/'src/BannerlordFG.Setup/OptiInstaller.cs').read_text()
 AUTO=(ROOT/'src/BannerlordFG.Setup/AutoFirstRun.cs').read_text()
@@ -57,5 +58,5 @@ def test_manifest_removal_requires_all_owned_files_gone():
     assert 'Original manifest and recovery snapshot retained:' in INSTALL
 
 def test_archive_version_bumped():
-    assert 'v1.1.4' in (ROOT/'Module/BannerlordFG/SubModule.xml').read_text()
-    assert 'v1.1.4' in (ROOT/'BUILD_WINDOWS.cmd').read_text()
+    assert f'v{VERSION}' in (ROOT/'Module/BannerlordFG/SubModule.xml').read_text()
+    assert f'set "MOD_VERSION={VERSION}"' in (ROOT/'BUILD_WINDOWS.cmd').read_text()

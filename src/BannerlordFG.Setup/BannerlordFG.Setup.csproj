@@ -12,6 +12,7 @@
     <OutputPath>..\..\Module\BannerlordFG\bin\Win64_Shipping_Client\</OutputPath>
     <WarningLevel>4</WarningLevel>
     <Deterministic>true</Deterministic>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="System" />

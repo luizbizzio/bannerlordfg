@@ -1,12 +1,13 @@
 """Regression checks inherited from the Nexus Mods v1.0.4 release."""
 from pathlib import Path
+from version_contract import VERSION
 import xml.etree.ElementTree as ET
 ROOT=Path(__file__).resolve().parents[1]
 
 def test_101_package_version():
     xml=ET.parse(ROOT/'Module/BannerlordFG/SubModule.xml').getroot()
-    assert xml.find('Version').get('value')=='v1.1.4'
-    assert 'BannerlordFG-v1.1.4.zip' in (ROOT/'BUILD_WINDOWS.cmd').read_text()
+    assert xml.find('Version').get('value')==f'v{VERSION}'
+    assert 'BannerlordFG-v%MOD_VERSION%.zip' in (ROOT/'BUILD_WINDOWS.cmd').read_text()
 
 def test_101_pinned_optiscaler():
     code=(ROOT/'src/BannerlordFG.Setup/OptiInstaller.cs').read_text()
@@ -30,6 +31,6 @@ def test_101_assembly_metadata():
     for project in ('BannerlordFG','BannerlordFG.Setup'):
         subdir=ROOT/'src'/project
         content=(subdir/'Properties/AssemblyInfo.cs').read_text()
-        for attr in ('AssemblyVersion("1.1.4.0")','AssemblyFileVersion("1.1.4.0")'):
+        for attr in (f'AssemblyVersion("{VERSION}.0")',f'AssemblyFileVersion("{VERSION}.0")'):
             assert attr in content
         assert 'Properties\\AssemblyInfo.cs' in (subdir/(project+'.csproj')).read_text()

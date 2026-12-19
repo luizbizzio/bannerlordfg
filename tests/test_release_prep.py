@@ -1,5 +1,6 @@
 """Release packaging and low-overhead runtime checks (source-level only)."""
 from pathlib import Path
+from version_contract import VERSION
 from xml.etree import ElementTree
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -31,7 +32,7 @@ def test_local_build_dependencies_are_known_and_not_game_binaries():
 def test_version_and_module_identity():
     xml = ElementTree.parse(ROOT / "Module/BannerlordFG/SubModule.xml")
     module = xml.getroot()
-    assert module.find("Version").attrib["value"] == "v1.1.4"
+    assert module.find("Version").attrib["value"] == f"v{VERSION}"
     assert module.find("Id").attrib["value"] == "BannerlordFG"
     assert module.find("SubModules/SubModule/DLLName").attrib["value"] == "BannerlordFG.dll"
 
@@ -55,4 +56,4 @@ def test_windows_build_script_uses_msbuild_and_generates_release_archive():
     assert "Microsoft Visual Studio" in build
     assert "MSBuild.exe" in build
     assert "src\\BannerlordFG\\BannerlordFG.csproj" in build
-    assert "BannerlordFG-v1.1.4.zip" in build
+    assert "BannerlordFG-v%MOD_VERSION%.zip" in build

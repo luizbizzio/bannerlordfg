@@ -1,0 +1,137 @@
+name: Build and verify BannerlordFG
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bannerlordfg-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate version and release tag
+        id: version
+        shell: pwsh
+        run: |
+          ./build/Sync-Version.ps1 -Check
+          $version = (Get-Content -Raw VERSION).Trim()
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            ./build/Sync-Version.ps1 -Check -ExpectedTag $env:GITHUB_REF_NAME
+            git merge-base --is-ancestor HEAD refs/remotes/origin/main
+            if ($LASTEXITCODE -ne 0) { throw 'Release tags must point to a commit on main' }
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+      - name: Exercise version changes in an isolated copy
+        shell: pwsh
+        run: ./build/Test-Version.ps1
+      - name: Obtain verified build dependencies
+        shell: pwsh
+        run: ./build/Prepare-References.ps1 -ReferenceRoot "$env:RUNNER_TEMP/bannerlord-reference-only"
+      - name: Compile and package without a game installation
+        shell: pwsh
+        run: |
+          & ./BUILD_WINDOWS.cmd --package-only "$env:RUNNER_TEMP/bannerlord-reference-only"
+          if ($LASTEXITCODE -ne 0) { throw 'Build or runtime preflight failed' }
+          if (Test-Path "$env:RUNNER_TEMP/bannerlord-reference-only/Modules") { throw 'Package-only build attempted deployment' }
+      - name: Verify source and ZIP contracts
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check pytest==8.4.2
+          if ($LASTEXITCODE -ne 0) { throw 'Could not install test runner' }
+          python -m pytest -q tests
+          if ($LASTEXITCODE -ne 0) { throw 'Source or package contract tests failed' }
+      - name: Run Windows behaviour tests
+        shell: pwsh
+        run: |
+          foreach ($script in @('RunWindowsPolicyTests.cmd','RunDiagnosticsTests.cmd','RunUninstallSafetyTests.cmd')) {
+            & (Join-Path 'tests' $script)
+            if ($LASTEXITCODE -ne 0) { throw "$script failed" }
+          }
+      - name: Generate SHA-256 and build evidence
+        shell: pwsh
+        run: ./build/Write-PackageEvidence.ps1
+      - name: Upload tested package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: BannerlordFG-v${{ steps.version.outputs.version }}
+          path: out/
+          if-no-files-found: error
+          retention-days: 30
+      # Temporary bootstrap evidence for creating the initial NuGet lock.
+      - name: Upload generated NuGet lock
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nuget-lock
+          path: src/BannerlordFG.Setup/packages.lock.json
+          if-no-files-found: warn
+          retention-days: 7
+
+  attest:
+    needs: build
+    if: github.event_name == 'push' && github.repository == 'luizbizzio/bannerlordfg'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Download the tested package
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: BannerlordFG-v${{ needs.build.outputs.version }}
+          path: out
+      - name: Verify checksum before attesting
+        working-directory: out
+        run: sha256sum --check BannerlordFG-v*.zip.sha256
+      - name: Attest the exact ZIP
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: out/BannerlordFG-v${{ needs.build.outputs.version }}.zip
+
+  draft-release:
+    needs: [build, attest]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && github.repository == 'luizbizzio/bannerlordfg'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      attestations: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - name: Download the tested and attested package
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: BannerlordFG-v${{ needs.build.outputs.version }}
+          path: out
+      - name: Verify checksum and provenance
+        working-directory: out
+        run: |
+          sha256sum --check "BannerlordFG-v$VERSION.zip.sha256"
+          gh attestation verify "BannerlordFG-v$VERSION.zip" --repo "$GITHUB_REPOSITORY"
+      - name: Create an unpublished draft
+        working-directory: out
+        run: |
+          test "$GITHUB_REF_NAME" = "v$VERSION"
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --draft --generate-notes --title "BannerlordFG v$VERSION" \
+            "BannerlordFG-v$VERSION.zip" "BannerlordFG-v$VERSION.zip.sha256" build-info.json
