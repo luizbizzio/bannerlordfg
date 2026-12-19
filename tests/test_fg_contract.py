@@ -7,7 +7,7 @@ ROOT=Path(__file__).resolve().parents[1]
 SRC=ROOT/'src'/'BannerlordFG'/'Core'
 class ContractTests(unittest.TestCase):
     def test_13_languages_and_managed_label(self):
-        s=(SRC/'Locale.cs').read_text()
+        s=(SRC/'Locale.cs').read_text(encoding='utf-8')
         for lang in ['English','Português (BR)','简体中文','繁體中文','Deutsch','Français','Italiano','日本語','한국어','Polski','Русский','Español (LA)','Türkçe']:
             self.assertIn('["'+lang+'"]', s)
         self.assertIn('Managed by BannerlordFG',s)

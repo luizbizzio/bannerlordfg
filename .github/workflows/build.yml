@@ -40,6 +40,9 @@ jobs:
       - name: Exercise version changes in an isolated copy
         shell: pwsh
         run: ./build/Test-Version.ps1
+      - name: Check version tool on Windows PowerShell 5.1
+        shell: powershell
+        run: ./build/Test-Version.ps1
       - name: Obtain verified build dependencies
         shell: pwsh
         run: ./build/Prepare-References.ps1 -ReferenceRoot "$env:RUNNER_TEMP/bannerlord-reference-only"
@@ -54,7 +57,7 @@ jobs:
         run: |
           python -m pip install --disable-pip-version-check pytest==8.4.2
           if ($LASTEXITCODE -ne 0) { throw 'Could not install test runner' }
-          python -m pytest -q tests
+          python -X utf8 -m pytest -q tests
           if ($LASTEXITCODE -ne 0) { throw 'Source or package contract tests failed' }
       - name: Run Windows behaviour tests
         shell: pwsh
@@ -73,15 +76,6 @@ jobs:
           path: out/
           if-no-files-found: error
           retention-days: 30
-      # Temporary bootstrap evidence for creating the initial NuGet lock.
-      - name: Upload generated NuGet lock
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: nuget-lock
-          path: src/BannerlordFG.Setup/packages.lock.json
-          if-no-files-found: warn
-          retention-days: 7
 
   attest:
     needs: build
@@ -105,6 +99,11 @@ jobs:
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: out/BannerlordFG-v${{ needs.build.outputs.version }}.zip
+      - name: Verify the new provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: out
+        run: gh attestation verify BannerlordFG-v*.zip --repo "$GITHUB_REPOSITORY"
 
   draft-release:
     needs: [build, attest]

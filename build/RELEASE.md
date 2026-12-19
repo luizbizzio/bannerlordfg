@@ -19,7 +19,13 @@ Run this from the repository root to update all version fields:
 
 You can also edit VERSION, then run the sync script without arguments. Commit the changes together. The check fails if any version field is out of sync.
 
-The Bannerlord reference version, System.Management, Harmony, SharpCompress and OptiScaler version are separate from the mod version. Update them only when needed. Review dependency hashes and test the new package in the game.
+The Bannerlord reference version, System.Management, Harmony, SharpCompress and OptiScaler version are separate from the mod version. Update them only when needed. Review dependency hashes and test the new package in the game. NuGet restore is locked by `src/BannerlordFG.Setup/packages.lock.json`, including transitive versions and package hashes. When intentionally updating a PackageReference, regenerate the lock using MSBuild from the Visual Studio Developer Command Prompt:
+
+```cmd
+msbuild src\BannerlordFG.Setup\BannerlordFG.Setup.csproj /t:Restore /p:RestoreLockedMode=false /p:RestoreForceEvaluate=true
+```
+
+Review and commit the updated lock with the dependency change. Normal builds fail rather than silently changing the restored packages.
 
 ## Publish a release
 

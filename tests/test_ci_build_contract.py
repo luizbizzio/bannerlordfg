@@ -32,3 +32,14 @@ def test_release_only_creates_draft_on_tags():
     assert '--verify-tag --draft' in draft
     assert 'gh attestation verify' in draft
     assert 'gh release upload' not in draft
+
+def test_runtime_dependencies_are_locked():
+    import json
+    from xml.etree import ElementTree as ET
+    project = ROOT / 'src/BannerlordFG.Setup/BannerlordFG.Setup.csproj'
+    ns = {'ms': 'http://schemas.microsoft.com/developer/msbuild/2003'}
+    assert ET.parse(project).find('.//ms:RestoreLockedMode', ns).text == 'true'
+    lock = json.loads(project.with_name('packages.lock.json').read_text(encoding='utf-8'))
+    resolved = lock['dependencies']['.NETFramework,Version=v4.7.2']
+    assert {'SharpCompress', 'Microsoft.Bcl.AsyncInterfaces', 'System.Text.Encoding.CodePages'} <= resolved.keys()
+    assert all(v.get('resolved') and v.get('contentHash') for v in resolved.values())
