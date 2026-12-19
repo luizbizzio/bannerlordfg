@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+import time
 
 
 def sha256(path):
@@ -131,6 +132,18 @@ def verify_release_zip(client, release, version, commit, expected_digest=None):
 
 
 
+def wait_for_created_release(client):
+    # GitHub can return success before a new draft appears in release lists.
+    # Poll the read API only; never retry creation and risk a duplicate.
+    for delay in (0, 1, 2, 4, 8, 15):
+        if delay:
+            time.sleep(delay)
+        release = client.find()
+        if release is not None:
+            return release
+    return None
+
+
 def attach(client, directory, version, commit, event_release_id=None):
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version) or client.tag != f"v{version}":
         raise ValueError("Release tag does not match VERSION")
@@ -151,11 +164,11 @@ def attach(client, directory, version, commit, event_release_id=None):
             client.create(version)
         except subprocess.CalledProcessError:
             # The user may have created the release while the build was running.
-            release = client.find()
+            release = wait_for_created_release(client)
             if release is None:
                 raise
         if release is None:
-            release = client.find()
+            release = wait_for_created_release(client)
         if release is None:
             raise ValueError("Draft creation did not return a release")
 

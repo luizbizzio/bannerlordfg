@@ -337,3 +337,21 @@ def test_replaced_asset_is_detected(tmp_path, local):
     with pytest.raises(ValueError, match="asset changed"):
         attach(client, local, VERSION, COMMIT)
     assert not client.uploaded
+
+
+def test_new_draft_eventually_visible_without_duplicate_creation(tmp_path, local, monkeypatch):
+    client = FakeGitHub(tmp_path / "remote")
+    find = client.find
+    observations = []
+    def delayed_find():
+        release = find()
+        if release is not None and len(observations) < 3:
+            observations.append(1)
+            return None
+        return release
+    client.find = delayed_find
+    monkeypatch.setattr("attach_release.time.sleep", lambda seconds: None)
+    attach(client, local, VERSION, COMMIT)
+    assert len(observations) == 3
+    assert client.created == 1
+    assert client.uploaded == [NAMES[0]]
