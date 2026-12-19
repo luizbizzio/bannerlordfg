@@ -1,6 +1,8 @@
 """Attach tested CI assets without modifying existing release metadata or assets."""
 # SPDX-License-Identifier: GPL-3.0-only
 import argparse
+import os
+import urllib.request
 import hashlib
 import json
 from pathlib import Path
@@ -43,7 +45,22 @@ class GitHub:
         matches = [r for page in pages for r in page if r["tag_name"] == self.tag]
         if len(matches) > 1:
             raise ValueError("Multiple releases use this tag; resolve the conflict manually")
-        return matches[0] if matches else None
+        if matches:
+            return matches[0]
+        # REST exposes some drafts as untagged-*. The CLI resolves the
+        # pending tag via GraphQL. Fetch the REST record by numeric ID.
+        if any(r["draft"] for page in pages for r in page):
+            lookup = subprocess.run(["gh", "release", "view", self.tag, "--repo", self.repo,
+                                     "--json", "databaseId"], capture_output=True, text=True)
+            if lookup.returncode:
+                if lookup.stderr.strip().lower() == "release not found":
+                    return None
+                raise RuntimeError("Cannot resolve draft: " + lookup.stderr)
+            release_id = int(json.loads(lookup.stdout)["databaseId"])
+            return json.loads(subprocess.check_output([
+                "gh", "api", f"repos/{self.repo}/releases/{release_id}"
+            ]))
+        return None
 
     def create(self, version):
         subprocess.run([
@@ -59,10 +76,25 @@ class GitHub:
             args.extend(["--pattern", name])
         subprocess.run(args, check=True)
 
-    def upload(self, paths):
-        # Deliberately omit the overwrite option. A concurrent upload must fail.
-        subprocess.run(["gh", "release", "upload", self.tag, "--repo", self.repo,
-                        *map(str, paths)], check=True)
+    def check_tag(self, commit):
+        # The commits API resolves lightweight and annotated tags.
+        sha = subprocess.check_output([
+            "gh", "api", f"repos/{self.repo}/commits/refs/tags/{self.tag}", "--jq", ".sha"
+        ], text=True).strip()
+        if sha != commit:
+            raise ValueError("Release tag moved or was deleted")
+
+    def upload(self, release_id, paths):
+        # Bind writes to the selected release ID. GitHub rejects duplicate names.
+        for path in paths:
+            endpoint = f"https://uploads.github.com/repos/{self.repo}/releases/{release_id}/assets?name={path.name}"
+            request = urllib.request.Request(endpoint, data=path.read_bytes(), headers={
+                "Authorization": "Bearer " + os.environ["GH_TOKEN"],
+                "Content-Type": "application/zip" if path.suffix == ".zip" else "application/octet-stream",
+            })
+            with urllib.request.urlopen(request, timeout=90) as response:
+                if response.status != 201 or json.load(response)["state"] != "uploaded":
+                    raise ValueError("Release upload failed: " + path.name)
 
     def verify(self, path, commit):
         subprocess.run([
@@ -70,6 +102,33 @@ class GitHub:
             "--source-ref", f"refs/tags/{self.tag}", "--source-digest", commit,
             "--signer-workflow", f"{self.repo}/.github/workflows/build.yml",
         ], check=True)
+
+
+def verify_release_zip(client, release, version, commit, expected_digest=None):
+    """Check the only public asset, including its provenance and release identity."""
+    archive = asset_names(version)[0]
+    matches = [a for a in release["assets"] if a["name"] == archive]
+    if not matches:
+        return False
+    if len(matches) != 1 or matches[0]["state"] != "uploaded":
+        raise ValueError("Missing or incomplete release asset: " + archive)
+    with tempfile.TemporaryDirectory() as temp:
+        downloaded = Path(temp)
+        client.download([archive], downloaded)
+        path = downloaded / archive
+        if expected_digest is not None and sha256(path) != expected_digest:
+            raise ValueError("Uploaded file differs: " + archive)
+        client.verify(path, commit)
+    current = client.find()
+    if current is None or current["id"] != release["id"]:
+        raise ValueError("Release changed during verification")
+    current_assets = [a for a in current["assets"] if a["name"] == archive]
+    identity = lambda a: tuple(a.get(key) for key in ("id", "name", "state", "size", "digest"))
+    if len(current_assets) != 1 or identity(current_assets[0]) != identity(matches[0]):
+        raise ValueError("Release asset changed during verification")
+    client.check_tag(commit)
+    return True
+
 
 
 def attach(client, directory, version, commit, event_release_id=None):
@@ -80,6 +139,8 @@ def attach(client, directory, version, commit, event_release_id=None):
     names = asset_names(version)
     validate_package(directory, version, commit)
     client.verify(directory / names[0], commit)
+    client.verify(directory / names[2], commit)
+    client.check_tag(commit)
 
     release = client.find()
     if event_release_id is not None:
@@ -98,31 +159,24 @@ def attach(client, directory, version, commit, event_release_id=None):
         if release is None:
             raise ValueError("Draft creation did not return a release")
 
-    assets = [asset["name"] for asset in release["assets"]]
-    if any(assets.count(name) > 1 for name in names):
-        raise ValueError("Duplicate CI asset names; resolve the conflict manually")
-    existing = [name for name in names if name in assets]
-    missing = [name for name in names if name not in assets]
-    if existing:
-        with tempfile.TemporaryDirectory() as temp:
-            previous = Path(temp)
-            client.download(existing, previous)
-            if not missing:
-                # A second event or rerun can build a ZIP with different timestamps.
-                # Preserve the first complete, validated CI package for this commit.
-                validate_package(previous, version, commit)
-                client.verify(previous / names[0], commit)
-                print("Verified existing CI package; no assets changed.")
-                return
-            if any(sha256(previous / name) != sha256(directory / name) for name in existing):
-                raise ValueError("Existing partial CI assets differ; review manually. No assets overwritten.")
+    # The checksum and build evidence remain in the CI artifact. An existing
+    # published ZIP is accepted only with valid provenance for this tag/commit.
+    if verify_release_zip(client, release, version, commit):
+        print("Verified existing CI ZIP; no assets changed.")
+        return
 
-    # Ensure the same release still exists before writing. Never edit its metadata.
     current = client.find()
     if current is None or current["id"] != release["id"]:
         raise ValueError("Release changed during verification; no assets uploaded")
-    client.upload([directory / name for name in missing])
-    print("Attached missing CI assets without changing the release metadata.")
+    client.check_tag(commit)
+    archive = directory / names[0]
+    client.upload(current["id"], [archive])
+    final = client.find()
+    if final is None or final["id"] != current["id"]:
+        raise ValueError("Release changed during upload")
+    if not verify_release_zip(client, final, version, commit, sha256(archive)):
+        raise ValueError("Missing or incomplete release asset: " + archive.name)
+    print("Verified the release ZIP after upload.")
 
 
 def main():

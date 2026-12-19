@@ -2,7 +2,7 @@
 
 ## Build a package
 
-Every push and pull request runs the Windows CI job. The runner downloads the pinned build references in `build/dependencies.json`, compiles the original projects, checks the runtime dependencies, runs the test suites, and uploads a ZIP and SHA-256 checksum. CI never installs the game or includes the TaleWorlds DLLs.
+Every push and pull request runs the Windows CI job. The runner downloads the pinned build references in `build/dependencies.json`, compiles the original projects, checks the runtime dependencies, runs the test suites, and uploads a ZIP, SHA-256 checksum and signed build record as CI artifacts. CI never installs the game or includes the TaleWorlds DLLs.
 
 Use the Actions page to download a package for testing on a real game installation. The local build and CI use the same CMD packaging steps.
 
@@ -34,7 +34,7 @@ Review and commit the updated lock with the dependency change. Normal builds fai
 1. Merge the changes into main and wait for CI to pass.
 2. Download the CI artifact and test it in Bannerlord.
 3. Go to Releases, select Draft a new release, and create a tag matching VERSION (for example, v1.1.5). Select main or the tested commit on main as the target.
-4. Write your release notes and publish the release. GitHub Actions will build, test, attest and attach the ZIP, SHA-256 file and build-info.json to your release. Do not upload a separate ZIP with the same name.
+4. Write your release notes and publish the release. GitHub Actions will build, test, attest and attach only the ZIP to your release. Do not upload a separate ZIP with the same name.
 5. Wait for the Actions run to pass, then download and test the actual release ZIP. Use that same ZIP for Nexus Mods.
 
 The release is public before the assets are ready. Saving a draft without publishing does not trigger the release event. This option requires release assets to remain editable (GitHub immutable releases cannot accept new assets after publishing).
@@ -54,12 +54,19 @@ The release is public before the assets are ready. Saving a draft without publis
 
 A tag that does not match VERSION or is not on main fails. Existing release notes and assets are never overwritten. If a tag push and a published release both trigger the workflow, a complete package with valid provenance for that tag and commit is kept. If an incomplete set contains files that do not match the new build, the workflow stops for manual review. Untagged builds only produce CI artifacts.
 
-## Verify the package
+## Verify a CI release
 
-Compare the SHA-256 of the downloaded ZIP to its checksum file. For an official CI artifact, verify its build provenance using the GitHub CLI:
+The release contains only the mod ZIP. The checksum and signed build-info.json are in the Actions artifact for 30 days. Use the tag and commit you trust. In Bash, replace the example values with the release you want to check.
 
-```sh
-gh attestation verify BannerlordFG-v1.1.5.zip --repo luizbizzio/bannerlordfg
+```bash
+repo=luizbizzio/bannerlordfg
+tag=v1.1.4
+commit=$(gh api "repos/$repo/commits/refs/tags/$tag" --jq .sha)
+gh attestation verify "BannerlordFG-$tag.zip" --repo "$repo" --source-ref "refs/tags/$tag" --source-digest "$commit" --signer-workflow "$repo/.github/workflows/build.yml"
 ```
 
-An attestation proves the source and build workflow behind a specific artifact, not that the mod is free of bugs. Always test the actual release ZIP in Bannerlord.
+CI normalizes ZIP paths, order, dates and permissions after the Windows build. The local CMD still creates a regular archive. Compare extracted files when checking a local build against CI. A new compiler or compression library can still change output.
+
+If an upload fails, rerun the failed job first. It uses the original artifact while it is available. If the ZIP is already present, the workflow verifies its attestation for the exact tag and commit and skips the upload. Review unsigned or incomplete assets manually. Old release assets are left unchanged. To audit the build record, download the matching Actions artifact and verify its checksum and build-info.json attestation.
+
+To retry a release build from a tag, choose the tag in the Actions workflow dispatch form and enable the release_tag option. The version and main branch checks still apply.

@@ -7,6 +7,11 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Build and attach the package to this version tag
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -16,7 +21,31 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  existing:
+    if: github.repository == 'luizbizzio/bannerlordfg' && startsWith(github.ref, 'refs/tags/v') && (github.event_name == 'push' || github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.release_tag && github.ref_type == 'tag'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      attestations: read
+    outputs:
+      complete: ${{ steps.check.outputs.complete }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ github.event.release.id }}
+        run: |
+          git merge-base --is-ancestor HEAD refs/remotes/origin/main
+          python3 build/check_existing.py
+
   build:
+    needs: existing
+    if: "!cancelled() && (needs.existing.result == 'skipped' || (needs.existing.result == 'success' && needs.existing.outputs.complete == 'false'))"
     runs-on: windows-2022
     timeout-minutes: 25
     outputs:
@@ -54,6 +83,9 @@ jobs:
           & ./BUILD_WINDOWS.cmd --package-only "$env:RUNNER_TEMP/bannerlord-reference-only"
           if ($LASTEXITCODE -ne 0) { throw 'Build or runtime preflight failed' }
           if (Test-Path "$env:RUNNER_TEMP/bannerlord-reference-only/Modules") { throw 'Package-only build attempted deployment' }
+      - name: Normalize ZIP and check all bytes
+        shell: pwsh
+        run: python build/normalize_zip.py "BannerlordFG-v${{ steps.version.outputs.version }}.zip"
       - name: Verify source and ZIP contracts
         shell: pwsh
         run: |
@@ -81,7 +113,7 @@ jobs:
 
   attest:
     needs: build
-    if: (github.event_name == 'push' || github.event_name == 'release') && github.repository == 'luizbizzio/bannerlordfg'
+    if: "!cancelled() && needs.build.result == 'success' && (github.event_name == 'push' || github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.release_tag && github.ref_type == 'tag')) && github.repository == 'luizbizzio/bannerlordfg'"
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -97,19 +129,24 @@ jobs:
       - name: Verify checksum before attesting
         working-directory: out
         run: sha256sum --check BannerlordFG-v*.zip.sha256
-      - name: Attest the exact ZIP
+      - name: Attest ZIP and build record
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-path: out/BannerlordFG-v${{ needs.build.outputs.version }}.zip
+          subject-path: |
+            out/BannerlordFG-v${{ needs.build.outputs.version }}.zip
+            out/build-info.json
       - name: Verify the new provenance
         env:
           GH_TOKEN: ${{ github.token }}
         working-directory: out
-        run: gh attestation verify BannerlordFG-v*.zip --repo "$GITHUB_REPOSITORY"
+        run: |
+          for file in BannerlordFG-v*.zip build-info.json; do
+            gh attestation verify "$file" --repo "$GITHUB_REPOSITORY" --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/build.yml"
+          done
 
   release-assets:
     needs: [build, attest]
-    if: (github.event_name == 'push' || github.event_name == 'release') && startsWith(github.ref, 'refs/tags/v') && github.repository == 'luizbizzio/bannerlordfg'
+    if: "!cancelled() && needs.build.result == 'success' && needs.attest.result == 'success' && (github.event_name == 'push' || github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.release_tag && github.ref_type == 'tag')) && startsWith(github.ref, 'refs/tags/v') && github.repository == 'luizbizzio/bannerlordfg'"
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
