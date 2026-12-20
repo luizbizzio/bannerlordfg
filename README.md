@@ -79,6 +79,7 @@ The same frame with each Sharpening option, cropped to the face at 2x with no sm
 - **Windows, DirectX 11 and single-player.** Windows 11 is the main tested platform.
 - **GPU support varies.** Results depend on the graphics card, driver and available upscaling features.
 - **Other graphics mods:** the managed installer checks for occupied proxy DLL names. It prefers `winmm.dll` by default, can use `dxgi.dll` if that name is free, and does not overwrite unknown files.
+- **RivaTuner Statistics Server (RTSS):** RTSS may prevent OptiScaler from loading or cause graphics crashes. If Frame Generation or the FPS overlay is not working, close RTSS completely and restart the game.
 
 > [!NOTE]
 > Frame Generation can make motion look smoother, but it does not double game simulation speed or input responsiveness. It uses GPU resources and can increase latency or cause visual artifacts.
@@ -92,6 +93,8 @@ If another component needs the `dxgi.dll` filename, you can move **ReShade's own
 ### BLSE compatibility
 
 **BLSE is not fully supported by the automatic OptiScaler installation.** With BLSE 1.7.5, both `Bannerlord.BLSE.Launcher.exe` and `Bannerlord.BLSE.LauncherEx.exe` were observed loading the Windows system `WINMM.dll` instead of OptiScaler's local `winmm.dll`. In that case, installing OptiScaler through BannerlordFG does not make Frame Generation work.
+
+**Community-tested configuration:** BannerlordFG v1.2.0 was reported working on the GOG version with BLSE, Novus Launcher and the TAOM modlist after closing RTSS. However, compatibility may vary between systems.
 
 **Recommended:** use the **original Bannerlord launcher** with the managed OptiScaler installation.
 
@@ -118,6 +121,7 @@ The ZIP can include hardware details, game and mod information, graphics status 
 | OptiScaler does not start with BLSE | Read [BLSE compatibility](#blse-compatibility). The local `winmm.dll` may not load. |
 | Installation is blocked | Check whether another graphics mod owns `winmm.dll` or `dxgi.dll`. Do not overwrite it. |
 | Frame Generation has no visible effect | Confirm OptiScaler is loaded, check a supported upscaling preset, and restart the game. |
+| Frame Generation or FPS overlay is not working, or the game crashes | Close RivaTuner (RTSS) completely and restart the game. |
 | ReShade overlay is missing | Check its DLL filename and the [ReShade section](#reshade). |
 | Install or uninstall fails | Export diagnostics and check `%LOCALAPPDATA%\BannerlordFG\BannerlordFG.log`. |
 
